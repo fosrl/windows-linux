@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fosrl/newt/logger"
@@ -17,9 +18,16 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
-var cachedServiceManager *mgr.Mgr
+var (
+	cachedServiceManager     *mgr.Mgr
+	cachedServiceManagerLock sync.Mutex
+)
 
+// serviceManager returns a shared SCM connection. The DNS watch goroutine
+// calls it alongside the IPC handlers.
 func serviceManager() (*mgr.Mgr, error) {
+	cachedServiceManagerLock.Lock()
+	defer cachedServiceManagerLock.Unlock()
 	if cachedServiceManager != nil {
 		return cachedServiceManager, nil
 	}
@@ -226,6 +234,8 @@ func UninstallTunnel(name string) error {
 	if stopErr := stopTunnelService(service, serviceName); stopErr != nil {
 		logger.Error("Failed to stop tunnel service %s: %v", serviceName, stopErr)
 	}
+	// A tunnel that had to be terminated could not remove its DNS override.
+	removeStaleDNSOverride()
 	err = service.Delete()
 	service.Close()
 	if err != nil && err != windows.ERROR_SERVICE_MARKED_FOR_DELETE {
