@@ -49,6 +49,10 @@ type Config struct {
 	CheckForUpdatesButtonEnabled *bool    `json:"checkForUpdatesButtonEnabled,omitempty"`
 	UpdateCheckIntervalSeconds   *int     `json:"updateCheckIntervalSeconds,omitempty"`
 	AutoDownloadUpdatesEnabled   *bool    `json:"autoDownloadUpdatesEnabled,omitempty"`
+	// ShowResourcesInMenu shows the Resources section in the tray popup (default on).
+	ShowResourcesInMenu *bool `json:"showResourcesInMenu,omitempty"`
+	// ResourcesCollapsed folds the tray popup's Resources section to its header.
+	ResourcesCollapsed *bool `json:"resourcesCollapsed,omitempty"`
 
 	// Orgs holds per-org overrides, keyed by org ID. Precedence when connecting
 	// to an org: server settings > its entry here > the global settings above.
@@ -298,6 +302,31 @@ func (cm *ConfigManager) MarkOnboardingStarted() bool {
 func (cm *ConfigManager) UserConfigExists() bool {
 	_, err := os.Stat(cm.configPath)
 	return err == nil
+}
+
+// GetShowResourcesInMenu reports whether the tray popup lists the private
+// resources the user can reach. On unless turned off.
+func (cm *ConfigManager) GetShowResourcesInMenu() bool {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+	return cm.config == nil || cm.config.ShowResourcesInMenu == nil || *cm.config.ShowResourcesInMenu
+}
+
+// GetResourcesCollapsed reports whether the tray popup's Resources section is
+// folded to its header.
+func (cm *ConfigManager) GetResourcesCollapsed() bool {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+	return cm.config != nil && cm.config.ResourcesCollapsed != nil && *cm.config.ResourcesCollapsed
+}
+
+// SetResourcesCollapsed folds or unfolds the tray popup's Resources section.
+func (cm *ConfigManager) SetResourcesCollapsed(value bool) bool {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	cfg := cm.getConfigCopy()
+	cfg.ResourcesCollapsed = &value
+	return cm.save(cfg)
 }
 
 // GetOnboardingSeenWelcome reports whether the setup welcome page was completed.
@@ -802,6 +831,14 @@ func mergeConfig(base, override *Config) *Config {
 		v := *override.AutoDownloadUpdatesEnabled
 		merged.AutoDownloadUpdatesEnabled = &v
 	}
+	if override.ShowResourcesInMenu != nil {
+		v := *override.ShowResourcesInMenu
+		merged.ShowResourcesInMenu = &v
+	}
+	if override.ResourcesCollapsed != nil {
+		v := *override.ResourcesCollapsed
+		merged.ResourcesCollapsed = &v
+	}
 	if override.OnboardingSeenWelcome != nil {
 		v := *override.OnboardingSeenWelcome
 		merged.OnboardingSeenWelcome = &v
@@ -906,6 +943,14 @@ func copyConfig(src *Config) *Config {
 	if src.AutoDownloadUpdatesEnabled != nil {
 		autoDownloadUpdatesEnabled := *src.AutoDownloadUpdatesEnabled
 		cfg.AutoDownloadUpdatesEnabled = &autoDownloadUpdatesEnabled
+	}
+	if src.ShowResourcesInMenu != nil {
+		showResourcesInMenu := *src.ShowResourcesInMenu
+		cfg.ShowResourcesInMenu = &showResourcesInMenu
+	}
+	if src.ResourcesCollapsed != nil {
+		resourcesCollapsed := *src.ResourcesCollapsed
+		cfg.ResourcesCollapsed = &resourcesCollapsed
 	}
 	if src.OnboardingSeenWelcome != nil {
 		onboardingSeenWelcome := *src.OnboardingSeenWelcome

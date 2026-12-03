@@ -30,6 +30,18 @@ func (MenuService) OpenReady(height int) { trayOpenReady(height) }
 // status is only polled while it is on screen.
 func (MenuService) SetSitesVisible(visible bool) { setMenuSitesVisible(visible) }
 
+// ResourcesService backs the tray popup's Resources section.
+type ResourcesService struct{}
+
+// List loads one page of the current org's private resources matching query.
+func (ResourcesService) List(query string, page int) ResourcesPage { return listResources(query, page) }
+
+// Refresh drops the server's cached results, before the popup reloads.
+func (ResourcesService) Refresh() { refreshResources() }
+
+// SetCollapsed folds or unfolds the section, and remembers it.
+func (ResourcesService) SetCollapsed(collapsed bool) { setResourcesCollapsed(collapsed) }
+
 // SettingsService backs the General and Connection tabs of the settings window.
 type SettingsService struct{}
 

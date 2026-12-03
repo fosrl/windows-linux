@@ -72,6 +72,7 @@ func Run(d Deps) error {
 	notifier = notifications.New()
 	opts := appOptions(assets, []application.Service{
 			application.NewService(&MenuService{}),
+			application.NewService(&ResourcesService{}),
 			application.NewService(&SettingsService{}),
 			application.NewService(&StatusService{}),
 			application.NewService(&LogsService{}),

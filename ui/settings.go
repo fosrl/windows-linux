@@ -38,6 +38,9 @@ type Settings struct {
 	// AutoDownloadUpdatesUnavailable explains why this copy can't install updates
 	// itself (Linux AUR and hand-installed builds); empty when it can.
 	AutoDownloadUpdatesUnavailable string `json:"autoDownloadUpdatesUnavailable"`
+	// ShowResources lists the private resources the user can reach in the tray
+	// popup. An application setting, so always global.
+	ShowResources bool `json:"showResources"`
 	// Disabled is set when an administrator has turned off user settings.
 	Disabled bool `json:"disabled"`
 	// OrgName is the current org, empty if there is none.
@@ -229,6 +232,7 @@ func currentSettings() Settings {
 		ExitNodeTakesPrecedence:        effective.ExitNodeTakesPrecedence,
 		AutoDownloadUpdates:            cm.GetAutoDownloadUpdates(),
 		AutoDownloadUpdatesUnavailable: autoDownloadUpdatesUnavailable(),
+		ShowResources:                  cm.GetShowResourcesInMenu(),
 		Disabled:                       cm.GetUserSettingsDisabled(),
 		OrgName:                        orgName,
 		OrgMode:                        cm.GetOrgConfig(orgID).HasOwnSettings(),
@@ -348,6 +352,9 @@ func applySettings(form Settings) SettingsResult {
 	autoConnect := form.AutoConnect
 	autoDownloadUpdates := form.AutoDownloadUpdates && autoDownloadUpdatesUnavailable() == ""
 	turnedOnAutoDownloadUpdates := autoDownloadUpdates && !configManager.GetAutoDownloadUpdates()
+	resourcesToggled := form.ShowResources != configManager.GetShowResourcesInMenu()
+	showResources := form.ShowResources
+	cfg.ShowResourcesInMenu = &showResources
 	cfg.AutoConnectAtLogin = &autoConnect
 	cfg.OpenUIAtLogin = &openAtLogin
 	cfg.AutoDownloadUpdatesEnabled = &autoDownloadUpdates
@@ -361,6 +368,10 @@ func applySettings(form Settings) SettingsResult {
 	}
 	if !saved {
 		showError(settingsWindowOrNil(), "Save Failed", "Failed to save settings. Please try again.")
+	}
+	// Show or hide the tray popup's Resources section.
+	if resourcesToggled {
+		publish()
 	}
 	// Download an available update now instead of at the manager's next check.
 	if turnedOnAutoDownloadUpdates {

@@ -206,15 +206,23 @@ func selectExitNode(idStr string) {
 		return
 	}
 
-	if exitNodeLocked(org.Id) {
-		logger.Warn("Ignoring exit node selection: it is locked by the organization")
-		return
-	}
-
 	gateway, ok := findExitNode(org.Id, id)
 	if !ok {
 		logger.Error("Exit node %d no longer exists", id)
 		refreshExitNodes()
+		return
+	}
+	selectExitNodeGateway(org.Id, gateway)
+}
+
+// selectExitNodeGateway routes all traffic through gateway in orgID. With the
+// tunnel up it takes effect immediately; otherwise it is applied on the next connect.
+func selectExitNodeGateway(orgID string, gateway api.SiteResource) {
+	if accountManager == nil || tunnelManager == nil {
+		return
+	}
+	if exitNodeLocked(orgID) {
+		logger.Warn("Ignoring exit node selection: it is locked by the organization")
 		return
 	}
 
@@ -229,7 +237,7 @@ func selectExitNode(idStr string) {
 	}
 
 	active, err := accountManager.ActiveAccount()
-	if err != nil || accountManager.SetExitNode(active.UserID, org.Id, gateway.SiteResourceID) != nil {
+	if err != nil || accountManager.SetExitNode(active.UserID, orgID, gateway.SiteResourceID) != nil {
 		logger.Warn("Exit node applied but could not be saved for the next connect")
 	}
 	logger.Info("Exit node set to %s", gateway.Name)

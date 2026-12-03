@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { MenuService, type MenuItem, type MenuState, type TrayLayout } from "@bindings";
 import { report, useEvent } from "../lib";
 import { Chevron, Spinner, StatusDot, Switch, cx } from "../components/controls";
+import {
+  ResourcesContext,
+  ResourcesSection,
+  resourceSubmenuPrefix,
+  useResourceMenuItems,
+  useResources,
+  type ResourcesContextValue,
+} from "./ResourcesSection";
 
 // Geometry and timing follow the macOS menu bar panel (MenuBarComponents.swift
 // and MenuSubmenuPanel.swift).
@@ -130,7 +138,15 @@ export function TrayMenu() {
   });
 
   const items = state.items ?? [];
-  const first = path[0] && !loading ? items.find((i) => i.id === path[0].id && opensSubmenu(i)) : undefined;
+  // The Resources section loads its own list; its rows open details like any submenu row.
+  const resourcesConfig = useMemo(() => items.find((i) => i.kind === "resources")?.resources ?? undefined, [items]);
+  const resources = useResources(resourcesConfig);
+  const resourceItems = useResourceMenuItems(resources, resourcesConfig);
+  const topLevel = (id: string) =>
+    id.startsWith(resourceSubmenuPrefix)
+      ? resourceItems.find((i) => i.id === id)
+      : items.find((i) => i.id === id && opensSubmenu(i));
+  const first = path[0] && !loading ? topLevel(path[0].id) : undefined;
   const second = first && path[1] ? first.items?.find((i) => i.id === path[1].id && opensSubmenu(i)) : undefined;
 
   // Close submenus whose rows went away, e.g. Sites once the tunnel disconnects.
@@ -173,6 +189,16 @@ export function TrayMenu() {
     report(MenuService.Invoke(item.id));
   }, []);
 
+  const resourcesContext: ResourcesContextValue | null = resourcesConfig
+    ? {
+        model: resources,
+        config: resourcesConfig,
+        openSubmenu: path[0]?.id,
+        onOpenSubmenu: (item, el, immediate) => openSubmenu(0, item, el, immediate),
+        closeSubmenus: () => closeSubmenus(0),
+      }
+    : null;
+
   const panelSide = layout.submenuSide === "left" ? { right: layout.padding } : { left: layout.padding };
   const panelEdge = layout.anchor === "bottom" ? { bottom: layout.padding } : { top: layout.padding };
   const firstOffset = layout.padding + layout.panelWidth - 2;
@@ -210,13 +236,15 @@ export function TrayMenu() {
                   <Spinner size={28} />
                 </div>
               ) : (
-                <MenuRows
-                  items={items}
-                  activeSubmenu={path[0]?.id}
-                  onInvoke={invoke}
-                  onOpenSubmenu={(item, el, immediate) => openSubmenu(0, item, el, immediate)}
-                  onHoverRow={() => closeSubmenus(0)}
-                />
+                <ResourcesContext.Provider value={resourcesContext}>
+                  <MenuRows
+                    items={items}
+                    activeSubmenu={path[0]?.id}
+                    onInvoke={invoke}
+                    onOpenSubmenu={(item, el, immediate) => openSubmenu(0, item, el, immediate)}
+                    onHoverRow={() => closeSubmenus(0)}
+                  />
+                </ResourcesContext.Provider>
               )}
             </div>
           </div>
@@ -513,6 +541,20 @@ function Row({
             item.inset ? "pl-[29px]" : "pl-[10px]",
           )}
         >
+          <span className="min-w-0 truncate">{item.label}</span>
+        </div>
+      );
+
+    case "resources":
+      return <ResourcesSection onHoverRow={onHoverRow} />;
+
+    case "site":
+      // A site serving a resource, in its details: a status dot and the name.
+      return (
+        <div onMouseEnter={onHoverRow} className={cx("flex min-h-[26px] items-center gap-2", rowPadding)}>
+          <span className="flex size-[12px] shrink-0 items-center justify-center">
+            <StatusDot color={item.dot} />
+          </span>
           <span className="min-w-0 truncate">{item.label}</span>
         </div>
       );

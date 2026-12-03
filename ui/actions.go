@@ -30,7 +30,7 @@ func invokeMenuItem(id string) {
 	// account and organization switches so their progress shows, and for exit
 	// node selection so the checkmark just moves.
 	keepOpen := id == menuIDConnect || strings.HasPrefix(id, menuPrefixAccount) || strings.HasPrefix(id, menuPrefixOrg) ||
-		id == menuIDExitNodeNone || strings.HasPrefix(id, menuPrefixExitNode)
+		id == menuIDExitNodeNone || strings.HasPrefix(id, menuPrefixExitNode) || strings.HasPrefix(id, menuPrefixResourceExitNode)
 	if !keepOpen {
 		hideTrayPopup()
 	}
@@ -79,6 +79,8 @@ func invokeMenuItem(id string) {
 		switchAccount(strings.TrimPrefix(id, menuPrefixAccount))
 	case strings.HasPrefix(id, menuPrefixOrg):
 		selectOrganization(strings.TrimPrefix(id, menuPrefixOrg))
+	case isResourceAction(id):
+		invokeResourceAction(id)
 	case id == menuIDExitNodeNone:
 		disableExitNode()
 	case strings.HasPrefix(id, menuPrefixExitNode):
