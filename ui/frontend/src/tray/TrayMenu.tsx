@@ -15,6 +15,9 @@ import {
 // and MenuSubmenuPanel.swift).
 const defaultLayout: TrayLayout = { submenuSide: "left", anchor: "bottom", panelWidth: 310, padding: 8 };
 const submenuHoverDelay = 120;
+// Passing over other rows on the way into a submenu leaves it open this long,
+// so it can be reached diagonally.
+const submenuCloseDelay = 300;
 const submenuMinWidth = 180;
 // The loading spinner stays up at least this long so it doesn't flash.
 const minLoadingMs = 700;
@@ -67,6 +70,9 @@ export function TrayMenu() {
   const [firstSubmenuWidth, setFirstSubmenuWidth] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<number | undefined>(undefined);
+  // The level whose submenu is about to close or be replaced. Its row stops
+  // looking selected at once, so only the row under the pointer is highlighted.
+  const [leavingLevel, setLeavingLevel] = useState<number | null>(null);
   const loading = useMinimumDuration(state.loading, minLoadingMs);
   // Only a rendered menu's height is kept for the spinner, not the empty
   // panel shown before the first state arrives.
@@ -161,26 +167,53 @@ export function TrayMenu() {
     report(MenuService.SetSitesVisible(sitesOpen));
   }, [sitesOpen]);
 
-  const schedule = (fn: () => void, immediate: boolean) => {
+  const schedule = (fn: () => void, immediate: boolean, delay = submenuHoverDelay, leaving: number | null = null) => {
     window.clearTimeout(hoverTimer.current);
-    if (immediate) fn();
-    else hoverTimer.current = window.setTimeout(fn, submenuHoverDelay);
+    setLeavingLevel(immediate ? null : leaving);
+    const run = () => {
+      setLeavingLevel(null);
+      fn();
+    };
+    if (immediate) run();
+    else hoverTimer.current = window.setTimeout(run, delay);
   };
-  // Moving onto any other row closes the submenu open beside it right away.
-  const closeSubmenus = (level: number) => {
-    window.clearTimeout(hoverTimer.current);
-    setPath((p) => (p.length > level ? p.slice(0, level) : p));
+  // Closes the submenus from `level` on. Hovering another row closes them
+  // after a moment, so the pointer can cross rows on its way into one; reaching
+  // it, or coming back to its row, keeps it open.
+  const closeSubmenus = (level: number, immediate = true) => {
+    if (path.length <= level) {
+      cancelPending();
+      return;
+    }
+    schedule(() => setPath((p) => (p.length > level ? p.slice(0, level) : p)), immediate, submenuCloseDelay, level);
   };
   const openSubmenu = (level: number, item: MenuItem, el: HTMLElement, immediate: boolean) => {
-    // Hovering a different submenu row drops the old one now; only the new one waits.
-    if (path[level] && path[level].id !== item.id) closeSubmenus(level);
-    schedule(() => {
-      setPath((p) =>
-        p[level]?.id === item.id && p[level].anchor === el ? p : [...p.slice(0, level), { id: item.id, anchor: el }],
-      );
-    }, immediate);
+    // Back on the open submenu's row: keep it.
+    if (path[level]?.id === item.id && path[level].anchor === el) {
+      cancelPending();
+      return;
+    }
+    // Another submenu replaces the open one in a single step, so two are never
+    // open together. Hovering waits briefly; clicking switches at once.
+    schedule(
+      () => {
+        setPath((p) =>
+          p[level]?.id === item.id && p[level].anchor === el ? p : [...p.slice(0, level), { id: item.id, anchor: el }],
+        );
+      },
+      immediate,
+      submenuHoverDelay,
+      path.length > level ? level : null,
+    );
   };
-  const cancelPending = () => window.clearTimeout(hoverTimer.current);
+  // The pointer reached a submenu or came back to its row: it stays, selected.
+  function cancelPending() {
+    window.clearTimeout(hoverTimer.current);
+    setLeavingLevel(null);
+  }
+  // The submenu row to show as selected at each level.
+  const selected = (level: number) =>
+    leavingLevel !== null && leavingLevel <= level ? undefined : path[level]?.id;
 
   const invoke = useCallback((item: MenuItem) => {
     if (!item.enabled || !item.id) return;
@@ -194,6 +227,7 @@ export function TrayMenu() {
         model: resources,
         config: resourcesConfig,
         openSubmenu: path[0]?.id,
+        selectedSubmenu: selected(0),
         onOpenSubmenu: (item, el, immediate) => openSubmenu(0, item, el, immediate),
         closeSubmenus: () => closeSubmenus(0),
       }
@@ -239,10 +273,10 @@ export function TrayMenu() {
                 <ResourcesContext.Provider value={resourcesContext}>
                   <MenuRows
                     items={items}
-                    activeSubmenu={path[0]?.id}
+                    activeSubmenu={selected(0)}
                     onInvoke={invoke}
                     onOpenSubmenu={(item, el, immediate) => openSubmenu(0, item, el, immediate)}
-                    onHoverRow={() => closeSubmenus(0)}
+                    onHoverRow={() => closeSubmenus(0, false)}
                   />
                 </ResourcesContext.Provider>
               )}
@@ -257,11 +291,11 @@ export function TrayMenu() {
           anchor={path[0].anchor}
           offset={firstOffset}
           layout={layout}
-          activeSubmenu={path[1]?.id}
+          activeSubmenu={selected(1)}
           onInvoke={invoke}
           onEnter={cancelPending}
           onOpenSubmenu={(item, el, immediate) => openSubmenu(1, item, el, immediate)}
-          onHoverRow={() => closeSubmenus(1)}
+          onHoverRow={() => closeSubmenus(1, false)}
           onWidth={setFirstSubmenuWidth}
         />
       )}
@@ -511,7 +545,7 @@ function MenuRows({
 
 const rowPadding = "px-[10px]";
 const highlight =
-  "rounded-[6px] transition-colors duration-100 hover:bg-mac-menu-hover hover:duration-0 active:bg-mac-menu-pressed";
+  "rounded-[6px] hover:bg-mac-menu-hover active:bg-mac-menu-pressed";
 
 function Row({
   item,

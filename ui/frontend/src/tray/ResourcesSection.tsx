@@ -211,6 +211,8 @@ export type ResourcesContextValue = {
   config: MenuResources;
   /** The resource whose details are open, as a submenu ID. */
   openSubmenu?: string;
+  /** The one to show as selected: not while the pointer is leaving it. */
+  selectedSubmenu?: string;
   onOpenSubmenu: (item: MenuItem, el: HTMLElement, immediate: boolean) => void;
   closeSubmenus: () => void;
 };
@@ -299,12 +301,15 @@ export function ResourcesSection({ onHoverRow }: { onHoverRow: () => void }) {
   };
 
   return (
-    <div onMouseEnter={onHoverRow}>
+    <div>
+      {/* The header, the search field and the list each count as another row, so
+          moving between them closes a resource's details like any other row. */}
       <div
         role="button"
         aria-expanded={!collapsed}
         title={collapsed ? "Show Resources" : "Hide Resources"}
         onClick={toggle}
+        onMouseEnter={onHoverRow}
         className="group flex min-h-[26px] cursor-default items-center gap-2 pt-1 pr-[10px] pl-[10px]"
       >
         <span className="min-w-0 flex-1 truncate font-semibold text-mac-secondary">Resources</span>
@@ -338,8 +343,13 @@ export function ResourcesSection({ onHoverRow }: { onHoverRow: () => void }) {
       </div>
       {!collapsed && (
         <>
-          <SearchField value={model.query} onChange={model.setQuery} />
-          <ResourcesList />
+          <div onMouseEnter={onHoverRow}>
+            <SearchField value={model.query} onChange={model.setQuery} />
+          </div>
+          {/* Its rows open their own details, which replaces this. */}
+          <div onMouseEnter={onHoverRow}>
+            <ResourcesList />
+          </div>
         </>
       )}
     </div>
@@ -395,7 +405,7 @@ function ResourcesList() {
     >
       {items.map((item, i) => {
         const row = model.rows[i];
-        const open = ctx.openSubmenu === item.id;
+        const open = ctx.selectedSubmenu === item.id;
         return (
           <div
             key={item.id}
@@ -404,7 +414,7 @@ function ResourcesList() {
             onMouseEnter={(e) => ctx.onOpenSubmenu(item, e.currentTarget, false)}
             onClick={(e) => ctx.onOpenSubmenu(item, e.currentTarget, true)}
             className={cx(
-              "flex h-[26px] items-center gap-2 rounded-[6px] px-[10px] whitespace-nowrap transition-colors duration-100 hover:bg-mac-menu-hover hover:duration-0",
+              "flex h-[26px] items-center gap-2 rounded-[6px] px-[10px] whitespace-nowrap hover:bg-mac-menu-hover",
               open && "bg-mac-menu-hover",
             )}
           >
