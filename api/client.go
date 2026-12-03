@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/fosrl/newt/logger"
@@ -65,6 +66,22 @@ func (e *APIError) Unwrap() error {
 	return e.Err
 }
 
+// RequiresReauthentication reports whether the session is no longer accepted
+// and logging in again would fix it: a 401, or the 403 an org's access policy
+// sends once its maximum session length has passed. Other policy failures
+// (two-factor required, password expired) need more than a new login, so they
+// don't count. The server sends no code for the policy case, only this message.
+func (e *APIError) RequiresReauthentication() bool {
+	if e == nil || e.Type != ErrorTypeHTTPError {
+		return false
+	}
+	if e.Status == 401 {
+		return true
+	}
+	return e.Status == 403 &&
+		(strings.HasPrefix(e.Message, "Your session has expired") || strings.HasPrefix(e.Message, "Your session is invalid"))
+}
+
 // APIClient handles HTTP requests to the Pangolin API
 type APIClient struct {
 	baseURL           string
@@ -73,6 +90,11 @@ type APIClient struct {
 	csrfToken         string
 	client            *http.Client
 	onUnauthorized    func()
+
+	// launcherNoTypeFilter holds servers whose launcher rejected the
+	// `resourceType` filter, so it isn't sent to them again.
+	launcherMu           sync.Mutex
+	launcherNoTypeFilter map[string]bool
 }
 
 // NewAPIClient creates a new API client instance

@@ -169,6 +169,34 @@ export interface MenuItem {
      */
     "value": string;
     "items"?: MenuItem[] | null;
+
+    /**
+     * Resources configures a MenuKindResources row.
+     */
+    "resources"?: MenuResources | null;
+}
+
+/**
+ * MenuResources is what the Resources section needs from the menu state.
+ */
+export interface MenuResources {
+    /**
+     * Scope changes with the org, user or server; the section then starts over.
+     */
+    "scope": string;
+    "collapsed": boolean;
+
+    /**
+     * ActiveExitNodeID is the exit node in use (0 for none), so an exit node
+     * resource can show whether it's the one.
+     */
+    "activeExitNodeId": number;
+
+    /**
+     * ExitNodeChangeable is false while the exit node can't be changed: the
+     * server locks it, or the tunnel or account is switching.
+     */
+    "exitNodeChangeable": boolean;
 }
 
 /**
@@ -200,6 +228,68 @@ export interface OnboardingState {
 }
 
 /**
+ * ResourceRow is a private resource as the tray popup shows it.
+ */
+export interface ResourceRow {
+    "key": string;
+    "name": string;
+    "mode": string;
+    "modeLabel": string;
+
+    /**
+     * Address is what to show for how to reach it, or "" when there's none.
+     */
+    "address": string;
+    "labels": string[] | null;
+
+    /**
+     * Sites are the first few, online first; SiteCount and OnlineSiteCount count all.
+     */
+    "sites": ResourceSite[] | null;
+    "siteCount": number;
+    "onlineSiteCount": number;
+    "canOpen": boolean;
+    "canCopyAddress": boolean;
+    "canCopySsh": boolean;
+
+    /**
+     * ExitNodeID is the site resource ID when this is an exit node, else 0.
+     */
+    "exitNodeId": number;
+}
+
+/**
+ * ResourceSite is a site serving a resource, as its details list it.
+ */
+export interface ResourceSite {
+    "name": string;
+    "online": boolean;
+}
+
+/**
+ * ResourcesPage is the answer to one load of the Resources section.
+ */
+export interface ResourcesPage {
+    /**
+     * Scope is the org, user and server the page belongs to. The popup drops
+     * pages for a scope other than the menu's.
+     */
+    "scope": string;
+    "items": ResourceRow[] | null;
+
+    /**
+     * NextPage is the page to ask for to continue, when HasMore.
+     */
+    "nextPage": number;
+    "hasMore": boolean;
+
+    /**
+     * Error is set when the load failed for a reason worth showing.
+     */
+    "error": string;
+}
+
+/**
  * Settings is the form shared by the General and Connection tabs. The tunnel
  * settings are what the current org actually uses, so they aren't always the
  * values for all organizations.
@@ -225,6 +315,12 @@ export interface Settings {
      * itself (Linux AUR and hand-installed builds); empty when it can.
      */
     "autoDownloadUpdatesUnavailable": string;
+
+    /**
+     * ShowResources lists the private resources the user can reach in the tray
+     * popup. An application setting, so always global.
+     */
+    "showResources": boolean;
 
     /**
      * Disabled is set when an administrator has turned off user settings.

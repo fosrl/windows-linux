@@ -6,6 +6,8 @@ import type {
   LogsSnapshot,
   LoginView,
   MenuState,
+  ResourceRow,
+  ResourcesPage,
   Settings,
   SettingsOpened,
   StatusView,
@@ -85,6 +87,13 @@ return {
         id: "exitnodes", kind: "submenu", label: "None",
         items: [hdr("Route All Traffic Through", true), check("exitnode.none", "None", true), check("exitnode:7", "Office")],
       }),
+      ...(locked || !settings.showResources ? [] : [
+        sep,
+        row({
+          id: "resources", kind: "resources", label: "Resources",
+          resources: { scope: "mock", collapsed: resourcesCollapsed, activeExitNodeId: activeExitNode, exitNodeChangeable: true },
+        }),
+      ]),
     ]),
     sep,
     it("settings", "Settings…"),
@@ -108,6 +117,10 @@ function mockInvoke(id: string) {
   if (id === "connect") {
     menuState = menuState === "connected" ? "disconnected" : "connected";
     emit();
+  } else if (id.startsWith("resource.exitNode:")) {
+    const r = mockResources.find((m) => `resource.exitNode:${m.key}` === id);
+    activeExitNode = r && activeExitNode !== r.exitNodeId ? r.exitNodeId : 0;
+    emit();
   } else if (id.startsWith("account:") || id.startsWith("org:")) {
     const was = menuState;
     menuState = "loading";
@@ -123,7 +136,7 @@ function mockInvoke(id: string) {
 const settings: Settings = {
   openAtLogin: true, autoConnect: false, dnsOverride: true, dnsTunnel: false,
   primaryDns: "", secondaryDns: "", mtu: "1280", exitNodeTakesPrecedence: false,
-  autoDownloadUpdates: false,
+  autoDownloadUpdates: false, showResources: !params.has("noResources"),
   autoDownloadUpdatesUnavailable: params.has("aur")
     ? "Pangolin was installed from the AUR. Update the pangolin-client-bin package with your AUR helper, for example: yay -Syu pangolin-client-bin"
     : "",
@@ -177,6 +190,48 @@ function mockLoginStart(hostname: string) {
 }
 
 const layout: TrayLayout = { submenuSide: "right", anchor: "top", panelWidth: 310, padding: 8 };
+
+// Resources section: 300 fake private resources, searched and paged with a
+// delay like the server. `?resources=none|error` previews the empty and error states.
+let resourcesCollapsed = false;
+let activeExitNode = 0;
+const modes = ["host", "host", "host", "cidr", "http", "ssh", "inference", "gateway"];
+const words = ["postgres", "redis", "grafana", "gitlab", "vault", "jenkins", "nas", "printer", "office-vpn", "k8s-api"];
+const envs = ["prod", "staging", "dev"];
+const mockResources: ResourceRow[] = params.get("resources") === "none" ? [] : Array.from({ length: 300 }, (_, i) => {
+  const mode = modes[i % modes.length];
+  const name = mode === "gateway" ? `exit-${envs[i % 3]}-${i}` : `${words[i % words.length]}-${envs[i % 3]}-${i}`;
+  const siteCount = i % 17 === 0 ? 1200 : (i % 5) + 1;
+  const sites = Array.from({ length: Math.min(siteCount, 10) }, (_, s) => ({ name: `edge-site-${String(s + 1).padStart(4, "0")}`, online: s % 3 !== 2 }));
+  return {
+    key: `site:${i}`, name, mode,
+    modeLabel: { host: "Host", cidr: "CIDR Range", http: "HTTP", ssh: "SSH", inference: "AI Inference", gateway: "Exit Node" }[mode] ?? mode,
+    address: mode === "gateway" ? "Routes all traffic" : mode === "http" ? `https://${name}.internal` : `${name}.internal`,
+    labels: i % 4 === 0 ? ["Production"] : [],
+    sites, siteCount, onlineSiteCount: Math.round(siteCount * 0.66),
+    canOpen: mode === "http", canCopyAddress: mode !== "gateway", canCopySsh: mode === "ssh",
+    exitNodeId: mode === "gateway" ? 1000 + i : 0,
+  };
+});
+function mockListResources(query: string, page: number): Promise<ResourcesPage> {
+  log("resources list", query, page);
+  const q = query.trim().toLowerCase();
+  const matches = mockResources.filter((r) => !q || r.name.includes(q) || r.address.includes(q));
+  const items = matches.slice((page - 1) * 25, page * 25);
+  const result: ResourcesPage = params.get("resources") === "error"
+    ? { scope: "mock", items: [], nextPage: page, hasMore: false, error: "Cannot connect to server at https://app.pangolin.net." }
+    : { scope: "mock", items, nextPage: page + 1, hasMore: page * 25 < matches.length, error: "" };
+  return new Promise((resolve) => setTimeout(() => resolve(result), 350));
+}
+export const ResourcesService = {
+  List: mockListResources,
+  Refresh: () => new Promise<void>((resolve) => setTimeout(resolve, 300)),
+  SetCollapsed: (c: boolean) => {
+    resourcesCollapsed = c;
+    Events.Emit("menu:state", buildMenu());
+    return ok(undefined);
+  },
+};
 
 export const MenuService = {
   State: () => ok(buildMenu()), Layout: () => ok(layout),

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/fosrl/windows-linux/config"
@@ -409,4 +410,91 @@ func (c *APIClient) ListGatewayResources(orgID string) ([]SiteResource, error) {
 	}
 
 	return gateways, nil
+}
+
+// ListLauncherPrivateResources returns one page of the private resources the
+// user can reach in orgID, searched and sorted by name on the server.
+//
+// Servers that predate the `resourceType` filter reject it as an unknown
+// parameter (400). Those get the unfiltered list, with public resources dropped
+// here, so a page may hold fewer than pageSize items while the pagination still
+// counts every resource.
+func (c *APIClient) ListLauncherPrivateResources(orgID, query string, page, pageSize int) (*ListLauncherResourcesResponse, error) {
+	params := url.Values{}
+	params.Set("groupBy", "none")
+	params.Set("groupKey", "__all__")
+	params.Set("sort_by", "name")
+	params.Set("order", "asc")
+	params.Set("page", strconv.Itoa(page))
+	params.Set("pageSize", strconv.Itoa(pageSize))
+	if q := strings.TrimSpace(query); q != "" {
+		params.Set("query", q)
+	}
+	path := fmt.Sprintf("/org/%s/launcher/resources", url.PathEscape(orgID))
+
+	fetch := func(p url.Values) (*ListLauncherResourcesResponse, error) {
+		data, resp, err := c.makeRequest("GET", path+"?"+p.Encode(), nil)
+		if err != nil {
+			return nil, err
+		}
+		var result ListLauncherResourcesResponse
+		if err := c.parseResponse(data, resp, &result); err != nil {
+			return nil, err
+		}
+		return &result, nil
+	}
+
+	server := c.CurrentBaseURL()
+	c.launcherMu.Lock()
+	noFilter := c.launcherNoTypeFilter[server]
+	c.launcherMu.Unlock()
+
+	var result *ListLauncherResourcesResponse
+	var err error
+	if noFilter {
+		result, err = fetch(params)
+	} else {
+		filtered := url.Values{}
+		for k, v := range params {
+			filtered[k] = v
+		}
+		filtered.Set("resourceType", "site")
+		result, err = fetch(filtered)
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.Status == 400 {
+			result, err = fetch(params)
+			if err == nil {
+				c.launcherMu.Lock()
+				if c.launcherNoTypeFilter == nil {
+					c.launcherNoTypeFilter = map[string]bool{}
+				}
+				c.launcherNoTypeFilter[server] = true
+				c.launcherMu.Unlock()
+			}
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	private := result.Resources[:0]
+	for _, r := range result.Resources {
+		if r.IsPrivate() {
+			private = append(private, r)
+		}
+	}
+	result.Resources = private
+	return result, nil
+}
+
+// InvalidateLauncherCache drops the server's cached launcher results for this
+// user, so the next list reflects changes made in the last minute.
+func (c *APIClient) InvalidateLauncherCache(orgID string) error {
+	path := fmt.Sprintf("/org/%s/launcher/invalidate-cache", url.PathEscape(orgID))
+	data, resp, err := c.makeRequest("POST", path, []byte("{}"))
+	if err != nil {
+		return err
+	}
+	var empty EmptyResponse
+	return c.parseResponse(data, resp, &empty)
 }

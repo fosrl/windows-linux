@@ -242,9 +242,16 @@ func collectMenuInputs() menuInputs {
 		}
 		in.ExitNodes, in.ActiveExitNodeID = currentExitNodes(in.CurrentOrgID, rawPhase == phaseRunning)
 		in.ExitNodeLocked = exitNodeLocked(in.CurrentOrgID)
+		in.ResourcesScope = currentResourcesScope()
+		in.ResourcesSupported = resourcesSupported(in.ResourcesScope)
 		if user := authManager.CurrentUser(); user != nil {
 			in.CurrentUserDisplay = auth.UserDisplayName(user)
 		}
+	}
+
+	if configManager != nil {
+		in.ShowResources = configManager.GetShowResourcesInMenu()
+		in.ResourcesCollapsed = configManager.GetResourcesCollapsed()
 	}
 
 	if accountManager != nil {

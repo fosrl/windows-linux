@@ -45,6 +45,17 @@ export function GeneralTab({
         </Row>
       </Section>
 
+      <Section header="Menu">
+        <Row title="Show Resources" description="Lists the private resources you can access in the Pangolin menu.">
+          <Switch
+            label="Show Resources"
+            checked={settings.showResources}
+            disabled={disabled}
+            onChange={(v) => toggle({ showResources: v })}
+          />
+        </Row>
+      </Section>
+
       <Section header="Updates">
         <Row
           title="Automatically Download and Install Updates"

@@ -23,6 +23,9 @@ const (
 	MenuKindStatus = "status"
 	// MenuKindDetail is a read-only label and Value on one row, with an optional Dot.
 	MenuKindDetail = "detail"
+	// MenuKindResources is the Resources section: a search field and a list the
+	// popup loads itself (ResourcesService), configured by Resources.
+	MenuKindResources = "resources"
 )
 
 // Status dot colors used by the tray popup.
@@ -90,6 +93,21 @@ type MenuItem struct {
 	// Value is the right-hand text of a detail row.
 	Value string     `json:"value"`
 	Items []MenuItem `json:"items,omitempty"`
+	// Resources configures a MenuKindResources row.
+	Resources *MenuResources `json:"resources,omitempty"`
+}
+
+// MenuResources is what the Resources section needs from the menu state.
+type MenuResources struct {
+	// Scope changes with the org, user or server; the section then starts over.
+	Scope     string `json:"scope"`
+	Collapsed bool   `json:"collapsed"`
+	// ActiveExitNodeID is the exit node in use (0 for none), so an exit node
+	// resource can show whether it's the one.
+	ActiveExitNodeID int `json:"activeExitNodeId"`
+	// ExitNodeChangeable is false while the exit node can't be changed: the
+	// server locks it, or the tunnel or account is switching.
+	ExitNodeChangeable bool `json:"exitNodeChangeable"`
 }
 
 // MenuState is the full tray popup contents.
@@ -181,6 +199,13 @@ type menuInputs struct {
 	ActiveExitNodeID int
 	// ExitNodeLocked is set when the org's server forces the exit node.
 	ExitNodeLocked bool
+
+	// ResourcesScope identifies the org whose private resources are listed, or
+	// "" when none can be. ShowResources is the user's setting.
+	ResourcesScope     string
+	ShowResources      bool
+	ResourcesSupported bool
+	ResourcesCollapsed bool
 
 	// Account and organization switches and logouts in progress.
 	SwitchingAccountID string
@@ -285,6 +310,9 @@ func buildMenuState(in menuInputs) MenuState {
 		}
 		if showAuth && !in.SessionExpired && len(in.ExitNodes) > 0 {
 			items = append(items, header("Exit Node"), exitNodeSubmenu(in))
+		}
+		if showAuth && in.showsResources() {
+			items = append(items, separator(), resourcesSection(in))
 		}
 	}
 
@@ -538,6 +566,28 @@ func orgSubmenu(in menuInputs) MenuItem {
 		Enabled: true,
 		Loading: in.SwitchingOrgID != "",
 		Items:   sub,
+	}
+}
+
+// showsResources reports whether the Resources section is shown: it is turned
+// on, there is an org to list, and its server has the launcher API.
+func (in menuInputs) showsResources() bool {
+	return in.ShowResources && in.ResourcesScope != "" && in.ResourcesSupported &&
+		!in.SessionExpired && !in.ServerDown && in.CurrentOrgID != ""
+}
+
+func resourcesSection(in menuInputs) MenuItem {
+	return MenuItem{
+		ID:      "resources",
+		Kind:    MenuKindResources,
+		Label:   "Resources",
+		Enabled: true,
+		Resources: &MenuResources{
+			Scope:              in.ResourcesScope,
+			Collapsed:          in.ResourcesCollapsed,
+			ActiveExitNodeID:   in.ActiveExitNodeID,
+			ExitNodeChangeable: !in.TunnelPhase.transitional() && !in.switching() && !in.ExitNodeLocked,
+		},
 	}
 }
 

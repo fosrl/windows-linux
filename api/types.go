@@ -200,3 +200,59 @@ type ListSiteResourcesResponse struct {
 type MyClientSettingsResponse struct {
 	Settings *config.ClientSettings `json:"settings"`
 }
+
+// LauncherLabel is a label on a launcher resource.
+type LauncherLabel struct {
+	LabelID int    `json:"labelId"`
+	Name    string `json:"name"`
+	Color   string `json:"color"`
+}
+
+// LauncherSite is a site serving a launcher resource.
+type LauncherSite struct {
+	SiteID int    `json:"siteId"`
+	Name   string `json:"name"`
+	NiceID string `json:"niceId"`
+	Type   string `json:"type"`
+	Online *bool  `json:"online"`
+}
+
+// LauncherResource is a resource from GET /org/:orgId/launcher/resources.
+// ResourceType is "site" for private resources and "public" for public ones.
+type LauncherResource struct {
+	Key             string  `json:"launcherResourceKey"`
+	ResourceType    string  `json:"resourceType"`
+	ResourceID      int     `json:"resourceId"`
+	SiteResourceID  *int    `json:"siteResourceId"`
+	NiceID          string  `json:"niceId"`
+	Name            string  `json:"name"`
+	AccessDisplay   string  `json:"accessDisplay"`
+	AccessCopyValue string  `json:"accessCopyValue"`
+	AccessURL       *string `json:"accessUrl"`
+	Enabled         bool    `json:"enabled"`
+	Mode            string  `json:"mode"`
+	// Alias and PamMode are private resources only, and missing from older servers.
+	Alias   *string         `json:"alias"`
+	PamMode *string         `json:"pamMode"`
+	Labels  []LauncherLabel `json:"labels"`
+	Sites   []LauncherSite  `json:"sites"`
+}
+
+// IsPrivate reports whether this is a private (site) resource.
+func (r LauncherResource) IsPrivate() bool { return r.ResourceType == "site" }
+
+// LauncherPagination is the paging info of a launcher list.
+type LauncherPagination struct {
+	Total    int `json:"total"`
+	Page     int `json:"page"`
+	PageSize int `json:"pageSize"`
+}
+
+// ListLauncherResourcesResponse is the inner `data` of GET /org/:orgId/launcher/resources.
+type ListLauncherResourcesResponse struct {
+	Resources  []LauncherResource `json:"resources"`
+	Pagination LauncherPagination `json:"pagination"`
+}
+
+// HasMore reports whether pages after this one exist.
+func (p LauncherPagination) HasMore() bool { return p.Page*p.PageSize < p.Total }
