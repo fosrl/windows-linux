@@ -38,6 +38,13 @@ func (service *managerService) Execute(args []string, r <-chan svc.ChangeRequest
 
 	logger.Info("Pangolin Manager service starting")
 
+	// A tunnel that crashed before a reboot leaves an NRPT rule that breaks
+	// all DNS until it is removed.
+	removeStaleDNSOverride()
+	stopDNSWatch := make(chan struct{})
+	defer close(stopDNSWatch)
+	go watchDNSOverride(stopDNSWatch)
+
 	// WTSQueryUserToken requires SeTcbPrivilege (act as part of OS); enable it for this process.
 	// Without it, WTSQueryUserToken returns error 1314 on some systems even when running as LocalSystem.
 	if err := enableSeTcbPrivilege(); err != nil {
