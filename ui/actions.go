@@ -168,9 +168,10 @@ func switchAccount(userID string) {
 	setSwitchingAccount(userID)
 	defer setSwitchingAccount("")
 
-	// Switching users requires the tunnel to go down.
+	// Switching users requires the tunnel to go down. Going through the
+	// tunnel manager also stops its status polling for the old account.
 	logger.Info("Stopping tunnel before switching accounts")
-	if err := managers.IPCClientStopTunnel(); err != nil {
+	if err := stopTunnelForAccountSwitch(); err != nil {
 		logger.Error("Failed to shut down tunnel before switch: %v", err)
 		showError(nil, "Tunnel Shutdown Failed", fmt.Sprintf("Failed to shut down tunnel before switching accounts: %v", err))
 		publish()
@@ -188,6 +189,13 @@ func switchAccount(userID string) {
 	// the settings window, so changes there are saved for the right org.
 	refreshSettingsForCurrentOrg()
 	refreshExitNodes()
+}
+
+func stopTunnelForAccountSwitch() error {
+	if tunnelManager == nil {
+		return managers.IPCClientStopTunnel()
+	}
+	return tunnelManager.StopForAccountSwitch()
 }
 
 func selectOrganization(orgID string) {

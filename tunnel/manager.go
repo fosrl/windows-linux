@@ -476,6 +476,25 @@ func (tm *Manager) Disconnect() error {
 	return tm.disconnect(StopReasonUser)
 }
 
+// StopForAccountSwitch stops the tunnel before the active account changes.
+// It asks the manager to stop even when the tunnel already looks stopped
+// here, and it is not a user or error stop, so Always-On is left as it is.
+func (tm *Manager) StopForAccountSwitch() error {
+	tm.noteStop(StopReasonNone)
+	// Stop polling first so a status read from before the stop cannot mark
+	// the tunnel running again afterwards.
+	tm.StopStatusPolling()
+	if tm.ipcClient == nil {
+		tm.setLocalState(StateStopped)
+		return fmt.Errorf("IPC client not initialized")
+	}
+	if err := tm.ipcClient.StopTunnel(); err != nil {
+		tm.setLocalState(StateStopped)
+		return err
+	}
+	return nil
+}
+
 func (tm *Manager) disconnect(reason StopReason) error {
 	tm.mu.RLock()
 	currentState := tm.currentState
@@ -493,15 +512,16 @@ func (tm *Manager) disconnect(reason StopReason) error {
 
 	tm.noteStop(reason)
 	logger.Info("Disconnecting tunnel")
+	// Stop polling before the tunnel so a status read from before the stop
+	// cannot mark the tunnel running again afterwards.
+	tm.StopStatusPolling()
 	if tm.ipcClient == nil {
-		tm.StopStatusPolling()
 		tm.setLocalState(StateStopped)
 		return fmt.Errorf("IPC client not initialized")
 	}
 	err := tm.ipcClient.StopTunnel()
-	// Always stop polling and ensure local state reflects disconnect, even when
-	// the tunnel service is already gone (uninstall/stop can fail after a crash).
-	tm.StopStatusPolling()
+	// Make sure local state reflects the disconnect even when the tunnel
+	// service is already gone (uninstall/stop can fail after a crash).
 	if err != nil {
 		logger.Error("Failed to stop tunnel: %v", err)
 		tm.setLocalState(StateStopped)
@@ -534,6 +554,7 @@ type OLMStatusResponse struct {
 	Connected       bool                   `json:"connected"`
 	Registered      bool                   `json:"registered"`
 	Terminated      bool                   `json:"terminated"`
+	Restarting      bool                   `json:"restarting,omitempty"` // olm is carrying out a restart requested from the dashboard
 	Version         string                 `json:"version,omitempty"`
 	Agent           string                 `json:"agent,omitempty"`
 	OrgID           string                 `json:"orgId,omitempty"`
@@ -788,6 +809,10 @@ func (tm *Manager) StartStatusPolling() {
 			case <-ticker.C:
 				// Poll the status
 				status, err := tm.GetOLMStatus()
+				if pollCtx.Err() != nil {
+					// Polling stopped while the request was in flight.
+					return
+				}
 				if err != nil {
 					logger.Error("Failed to poll OLM status: %v", err)
 					tm.mu.RLock()
@@ -847,6 +872,29 @@ func (tm *Manager) StartStatusPolling() {
 					continue
 				}
 
+				// A restart requested from the dashboard: olm tears the tunnel
+				// down and registers again inside the tunnel service. Show it as
+				// registering instead of counting it as a lost connection.
+				// Errors and termination during the restart are handled above
+				// because the state is no longer StateRunning.
+				if status.Restarting && !status.Registered {
+					consecutiveLost = 0
+					SetState(StateRegistering)
+					tm.mu.Lock()
+					oldState := tm.currentState
+					tm.currentState = StateRegistering
+					tm.isConnected = false
+					callback := tm.stateCallback
+					tm.mu.Unlock()
+					if oldState != StateRegistering {
+						logger.Info("OLM is restarting at the server's request")
+						if callback != nil {
+							callback(StateRegistering)
+						}
+					}
+					continue
+				}
+
 				// Update tunnel state based on OLM status
 				// Only consider connected if both registered and connected
 				var newState State
@@ -881,6 +929,11 @@ func (tm *Manager) StartStatusPolling() {
 
 				// Update Manager's internal state and trigger callback (this notifies the UI)
 				tm.mu.Lock()
+				if pollCtx.Err() != nil {
+					// Stopped since the check above: the tunnel is going down.
+					tm.mu.Unlock()
+					return
+				}
 				oldState := tm.currentState
 				if isTransitionalConnectState(oldState) && newState != StateRunning {
 					tm.mu.Unlock()
