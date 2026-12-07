@@ -554,6 +554,7 @@ type OLMStatusResponse struct {
 	Connected       bool                   `json:"connected"`
 	Registered      bool                   `json:"registered"`
 	Terminated      bool                   `json:"terminated"`
+	Restarting      bool                   `json:"restarting,omitempty"` // olm is carrying out a restart requested from the dashboard
 	Version         string                 `json:"version,omitempty"`
 	Agent           string                 `json:"agent,omitempty"`
 	OrgID           string                 `json:"orgId,omitempty"`
@@ -867,6 +868,29 @@ func (tm *Manager) StartStatusPolling() {
 					logger.Info("OLM status indicates terminated, disconnecting tunnel")
 					if err := tm.disconnect(StopReasonError); err != nil {
 						logger.Error("Failed to disconnect tunnel after termination: %v", err)
+					}
+					continue
+				}
+
+				// A restart requested from the dashboard: olm tears the tunnel
+				// down and registers again inside the tunnel service. Show it as
+				// registering instead of counting it as a lost connection.
+				// Errors and termination during the restart are handled above
+				// because the state is no longer StateRunning.
+				if status.Restarting && !status.Registered {
+					consecutiveLost = 0
+					SetState(StateRegistering)
+					tm.mu.Lock()
+					oldState := tm.currentState
+					tm.currentState = StateRegistering
+					tm.isConnected = false
+					callback := tm.stateCallback
+					tm.mu.Unlock()
+					if oldState != StateRegistering {
+						logger.Info("OLM is restarting at the server's request")
+						if callback != nil {
+							callback(StateRegistering)
+						}
 					}
 					continue
 				}
