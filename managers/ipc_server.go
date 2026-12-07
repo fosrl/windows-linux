@@ -39,9 +39,14 @@ var (
 )
 
 type ManagerService struct {
-	events        *os.File
-	eventLock     sync.Mutex
-	elevatedToken userToken
+	events    *os.File
+	eventLock sync.Mutex
+	// Notifications wait in eventQueue and one goroutine at a time sends them,
+	// so the UI gets them in order (Stopping before Stopped).
+	eventQueue     [][]byte
+	eventSending   bool
+	eventQueueLock sync.Mutex
+	elevatedToken  userToken
 	// clientUserKey identifies the connected user: a SID on Windows, a UID on Linux.
 	clientUserKey string
 	// session is the UI's Windows session ID, or its UID on Linux.
@@ -584,16 +589,45 @@ func notifyAll(notificationType NotificationType, adminOnly bool, ifaces ...any)
 		if m.elevatedToken == 0 && adminOnly {
 			continue
 		}
-		go func(m *ManagerService) {
-			m.eventLock.Lock()
-			defer m.eventLock.Unlock()
-			if m.events != nil {
-				m.events.SetWriteDeadline(time.Now().Add(time.Second))
-				m.events.Write(buf.Bytes())
-			}
-		}(m)
+		m.queueEvent(buf.Bytes())
 	}
 	managerServicesLock.RUnlock()
+}
+
+// queueEvent sends an encoded notification to this UI without blocking the
+// caller. Notifications are written in the order they were queued.
+func (m *ManagerService) queueEvent(b []byte) {
+	m.eventQueueLock.Lock()
+	m.eventQueue = append(m.eventQueue, b)
+	if m.eventSending {
+		m.eventQueueLock.Unlock()
+		return
+	}
+	m.eventSending = true
+	m.eventQueueLock.Unlock()
+	go m.sendQueuedEvents()
+}
+
+func (m *ManagerService) sendQueuedEvents() {
+	for {
+		m.eventQueueLock.Lock()
+		if len(m.eventQueue) == 0 {
+			m.eventQueue = nil
+			m.eventSending = false
+			m.eventQueueLock.Unlock()
+			return
+		}
+		b := m.eventQueue[0]
+		m.eventQueue = m.eventQueue[1:]
+		m.eventQueueLock.Unlock()
+
+		m.eventLock.Lock()
+		if m.events != nil {
+			m.events.SetWriteDeadline(time.Now().Add(time.Second))
+			m.events.Write(b)
+		}
+		m.eventLock.Unlock()
+	}
 }
 
 func errToString(err error) string {
