@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"time"
 
 	"github.com/fosrl/windows-linux/version"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // Services bound to the frontend. Each method runs on its own goroutine, so
@@ -125,6 +127,13 @@ type AppInfo struct {
 type AppService struct{}
 
 func (AppService) Info() AppInfo { return AppInfo{Version: version.Number, Year: time.Now().Year()} }
+
+// PixelRatio is called by each window when its page loads and whenever its
+// devicePixelRatio changes, so content is scaled once (see windowPixelRatio).
+func (AppService) PixelRatio(ctx context.Context, ratio float64) {
+	w, _ := ctx.Value(application.WindowKey).(application.Window)
+	windowPixelRatio(w, ratio)
+}
 func (AppService) OpenURL(url string) {
 	// Only the fixed docs and legal links are opened from the frontend.
 	if strings.HasPrefix(url, "https://docs.pangolin.net/") || strings.HasPrefix(url, "https://pangolin.net/") {

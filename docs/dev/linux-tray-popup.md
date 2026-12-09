@@ -50,7 +50,7 @@ Three unit systems (comment at top of `ui/tray_linux.go`):
   Windows are positioned and sized in GTK units.
 - **CSS pixels**: the popup's layout (`placeTrayWindow` in
   `ui/trayplacement.go`, shared with Windows where the unit is DIPs). One CSS
-  px = `uiScale()` GTK units. Web content is zoomed by `uiScale()` (Wails `Zoom`).
+  px = `trayScale` GTK units, normally `uiScale()` (see `contentScale`).
 
 `uiScale()` (`ui/gtk_linux.go`) = GTK font DPI / 96, rounded to 0.25, clamped
 1..4. Under XWayland on KDE with "apply scaling themselves" (kwinrc
@@ -61,6 +61,19 @@ only the DPI says how big things should be. When GTK scales by itself
 
 All windows (Settings, setup, update, CLI) get `scaleWindowOptions`: sizes
 multiplied by uiScale and `Zoom` set.
+
+**WebKit may scale by itself.** WebKitGTK 2.54.4 (Arch, Dec 2026; earlier
+KDE testing on 2.54.1-2.54.2 didn't show this) applies the font DPI to page
+content on its own: at zoom 1 with
+`Xft.dpi=120`, `devicePixelRatio` is 1.25 and a 1000px window is 800 CSS px
+wide. Zooming by uiScale on top scaled content by 1.5625 inside a window sized
+for 1.25, so the tray popup's second submenu and an expanded Resources list
+were cut off at the window edge. Every page now reports `devicePixelRatio`
+on load and on change (`AppService.PixelRatio`, `ui/frontend/src/main.tsx`);
+`windowPixelRatio` derives WebKit's own scale (ratio / zoom / gtkScale) and
+`contentScale` zooms only by what's left (Wails can't zoom below 1). The tray
+page reports at startup, before the first click. Until a page reports, the
+old assumption (WebKit doesn't scale) is used.
 
 ## Placement pipeline
 

@@ -21,8 +21,9 @@ import (
 //
 // Units: the popup's layout is worked out in CSS pixels, as on Windows in
 // DIPs. GTK windows are positioned in GTK units, which are X pixels divided
-// by gtkScale(). Web content is zoomed by uiScale(), so one CSS pixel is
-// uiScale GTK units.
+// by gtkScale(). Web content is scaled to uiScale(): by WebKit itself where it
+// follows the font DPI, otherwise by zoom (see contentScale), so one CSS pixel
+// is about uiScale GTK units.
 
 // trayOpensOffscreen: X window managers may keep windows on screen, so the
 // popup opens in place, still transparent, and fades in once drawn.
@@ -35,9 +36,16 @@ var (
 	// trayClick is the last click on the tray icon in GTK units.
 	trayClick    application.Point
 	trayClickSet bool
-	// trayScale is uiScale() as of the last open.
-	trayScale = 1.0
-	trayZoom  float64
+	// trayScale is GTK units per CSS pixel as of the last open, and
+	// trayZoomLevel the zoom that gives it; trayZoom is the zoom last set.
+	trayScale     = 1.0
+	trayZoomLevel = 1.0
+	trayZoom      float64
+
+	// webkitScale is how much WebKit scales content by itself at zoom 1, as
+	// measured from a page's devicePixelRatio; 0 until a page reports it.
+	webkitScaleMu sync.Mutex
+	webkitScale   float64
 )
 
 // trayHostWait is how long after start a missing tray counts as missing.
@@ -166,12 +174,12 @@ func afterTrayHide() {
 func beforeTrayShow() {
 	setPopupHints(trayWindow)
 	trayGeomMu.Lock()
-	scale := trayScale
-	changed := scale != trayZoom
-	trayZoom = scale
+	zoom := trayZoomLevel
+	changed := zoom != trayZoom
+	trayZoom = zoom
 	trayGeomMu.Unlock()
 	if changed {
-		trayWindow.SetZoom(scale)
+		trayWindow.SetZoom(zoom)
 	}
 }
 
@@ -184,9 +192,10 @@ func focusTrayWindow() {
 // trayClickPoint returns the last tray click in CSS pixels. Without one it
 // falls back to the pointer, then to the bottom-right of the primary screen.
 func trayClickPoint() (application.Point, bool) {
-	scale := uiScale()
+	zoom, scale := contentScale(uiScale())
 	trayGeomMu.Lock()
 	trayScale = scale
+	trayZoomLevel = zoom
 	click, ok := trayClick, trayClickSet
 	trayGeomMu.Unlock()
 
@@ -262,7 +271,53 @@ func scaleWindowOptions(opts *application.WebviewWindowOptions) {
 	opts.Height = toGTK(opts.Height, scale)
 	opts.MinWidth = toGTK(opts.MinWidth, scale)
 	opts.MinHeight = toGTK(opts.MinHeight, scale)
-	opts.Zoom = scale
+	opts.Zoom, _ = contentScale(scale)
+}
+
+// contentScale returns the zoom that scales web content to ui (uiScale), and
+// how many GTK units one CSS pixel then is. Newer WebKitGTK (seen in 2.54.4)
+// scales content by the font DPI by itself, so zooming by uiScale as well
+// scaled it twice and the tray popup overflowed its window. Wails can't zoom
+// below 1, so where WebKit scales by more than ui, its scale is kept.
+func contentScale(ui float64) (zoom, css float64) {
+	webkitScaleMu.Lock()
+	base := webkitScale
+	webkitScaleMu.Unlock()
+	if base <= 0 {
+		// Not measured yet: assume WebKit doesn't scale.
+		return ui, ui
+	}
+	zoom = math.Max(1, ui/base)
+	return zoom, zoom * base
+}
+
+// windowPixelRatio is called by each page when it loads and whenever its
+// devicePixelRatio changes. That ratio is the window's zoom times WebKit's
+// own scale times gtkScale, which gives WebKit's scale; the window is then
+// zoomed to make up the rest of uiScale. The tray popup's zoom is set when it
+// opens.
+func windowPixelRatio(w application.Window, ratio float64) {
+	if w == nil || ratio <= 0 {
+		return
+	}
+	zoom := w.GetZoom()
+	if zoom <= 0 {
+		zoom = 1
+	}
+	base := math.Round(ratio/zoom/float64(gtkScale())*100) / 100
+	webkitScaleMu.Lock()
+	changed := base != webkitScale
+	webkitScale = base
+	webkitScaleMu.Unlock()
+	if changed {
+		logger.Debug("UI: WebKit scales content by %.2f (devicePixelRatio %.4f at zoom %.4f, UI scale %.2f)", base, ratio, zoom, uiScale())
+	}
+	if trayWindow != nil && w.Name() == trayWindow.Name() {
+		return
+	}
+	if want, _ := contentScale(uiScale()); math.Abs(want-zoom) > 0.01 {
+		w.SetZoom(want)
+	}
 }
 
 // disableTrayTransitions is a no-op: GTK windows have no show/hide animation

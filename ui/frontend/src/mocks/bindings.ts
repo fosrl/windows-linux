@@ -286,6 +286,7 @@ export const AccountsService = {
 export const AppService = {
   Info: () => ok<AppInfo>({ version: "0.9.0", year: 2026 }),
   OpenURL: (u: string) => ok(log("open", u)),
+  PixelRatio: (_ratio: number) => ok(undefined),
 };
 
 // Update window: `?update=checking|upToDate|disabled|checkFailed|available|downloading|error|complete`

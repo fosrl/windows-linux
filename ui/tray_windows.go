@@ -69,6 +69,10 @@ func trayNativeBounds(r application.Rect) application.Rect { return r }
 // scaleWindowOptions is a no-op on Windows, where Wails handles DPI scaling.
 func scaleWindowOptions(opts *application.WebviewWindowOptions) {}
 
+// windowPixelRatio is a no-op on Windows: WebView2 follows the monitor DPI and
+// popup units are DIPs.
+func windowPixelRatio(w application.Window, ratio float64) {}
+
 func setTrayWindowOptions(opts *application.WebviewWindowOptions) {
 	opts.DisableResize = true
 	opts.Windows = application.WindowsWindow{
