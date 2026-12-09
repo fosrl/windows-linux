@@ -21,3 +21,11 @@ export function Info(): $CancellablePromise<$models.AppInfo> {
 export function OpenURL(url: string): $CancellablePromise<void> {
     return $Call.ByID(1326431907, url);
 }
+
+/**
+ * PixelRatio is called by each window when its page loads and whenever its
+ * devicePixelRatio changes, so content is scaled once (see windowPixelRatio).
+ */
+export function PixelRatio(ratio: number): $CancellablePromise<void> {
+    return $Call.ByID(1308213725, ratio);
+}
