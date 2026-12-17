@@ -1,5 +1,7 @@
 package config
 
+import olmdns "github.com/fosrl/olm/dns"
+
 // ClientSettings is the server's GET /org/:orgId/my-client-settings response. A
 // nil/empty field isn't managed by the server.
 type ClientSettings struct {
@@ -12,7 +14,23 @@ type ClientSettings struct {
 	ExitNodeSiteResourceID  int      `json:"exitNodeSiteResourceId,omitempty"`
 	ExitNodeLocked          bool     `json:"exitNodeLocked,omitempty"`
 	MatchDomains            []string `json:"matchDomains,omitempty"`
-	PreferLocalRoutes       *bool    `json:"preferLocalRoutes,omitempty"`
+	// MatchDomainRoutes is the full form of MatchDomains, with each entry's
+	// own DNS servers and tunnel setting. Servers that predate it only send
+	// MatchDomains.
+	MatchDomainRoutes []olmdns.MatchDomain `json:"matchDomainRoutes,omitempty"`
+	PreferLocalRoutes *bool                `json:"preferLocalRoutes,omitempty"`
+}
+
+// ManagedMatchDomains returns the match domains the server manages, if any:
+// the full entries when the server sends them, otherwise its plain patterns.
+func (s *ClientSettings) ManagedMatchDomains() []olmdns.MatchDomain {
+	if s == nil {
+		return nil
+	}
+	if len(s.MatchDomainRoutes) > 0 {
+		return s.MatchDomainRoutes
+	}
+	return olmdns.MatchDomainsFromStrings(s.MatchDomains)
 }
 
 // LockedExitNode returns the exit node the server forces, or 0 if it forces
@@ -34,15 +52,15 @@ func (s *ClientSettings) ManagesUpstreamDNS() bool {
 // can be set per org, plus ExitNodeResourceID. An exit node only means something
 // within one org, so it has no global equivalent.
 type OrgConfig struct {
-	DNSOverride             *bool    `json:"dnsOverride,omitempty"`
-	DNSTunnel               *bool    `json:"dnsTunnel,omitempty"`
-	PrimaryDNS              *string  `json:"primaryDNS,omitempty"`
-	SecondaryDNS            *string  `json:"secondaryDNS,omitempty"`
-	MatchDomains            []string `json:"dnsMatchDomains,omitempty"`
-	MTU                     *int     `json:"mtu,omitempty"`
-	PreferLocalRoutes       *bool    `json:"preferLocalRoutes,omitempty"`
-	ExitNodeTakesPrecedence *bool    `json:"exitNodeTakesPrecedence,omitempty"`
-	ExitNodeResourceID      *int     `json:"exitNodeResourceId,omitempty"`
+	DNSOverride             *bool                `json:"dnsOverride,omitempty"`
+	DNSTunnel               *bool                `json:"dnsTunnel,omitempty"`
+	PrimaryDNS              *string              `json:"primaryDNS,omitempty"`
+	SecondaryDNS            *string              `json:"secondaryDNS,omitempty"`
+	MatchDomains            []olmdns.MatchDomain `json:"dnsMatchDomains,omitempty"`
+	MTU                     *int                 `json:"mtu,omitempty"`
+	PreferLocalRoutes       *bool                `json:"preferLocalRoutes,omitempty"`
+	ExitNodeTakesPrecedence *bool                `json:"exitNodeTakesPrecedence,omitempty"`
+	ExitNodeResourceID      *int                 `json:"exitNodeResourceId,omitempty"`
 }
 
 // HasOwnSettings reports whether the org has its own values for the settings
@@ -101,7 +119,7 @@ type TunnelSettings struct {
 	DNSTunnel               bool
 	PrimaryDNS              string
 	SecondaryDNS            string
-	MatchDomains            []string
+	MatchDomains            []olmdns.MatchDomain
 	MTU                     int
 	PreferLocalRoutes       bool
 	ExitNodeTakesPrecedence bool
@@ -161,8 +179,8 @@ func (cm *ConfigManager) EffectiveSettings(orgID string, server *ClientSettings)
 		settings.PrimaryDNS = server.PrimaryDNS
 		settings.SecondaryDNS = server.SecondaryDNS
 	}
-	if len(server.MatchDomains) > 0 {
-		settings.MatchDomains = server.MatchDomains
+	if matchDomains := server.ManagedMatchDomains(); len(matchDomains) > 0 {
+		settings.MatchDomains = matchDomains
 	}
 	if server.MTU != nil {
 		settings.MTU = *server.MTU

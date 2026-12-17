@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/fosrl/newt/logger"
+	olmdns "github.com/fosrl/olm/dns"
 	"github.com/fosrl/windows-linux/version"
 )
 
@@ -30,25 +31,25 @@ const (
 // Config represents the per-user application configuration stored under
 // %LOCALAPPDATA%\Pangolin\pangolin.json (or %APPDATA% as a fallback).
 type Config struct {
-	DNSOverride                  *bool    `json:"dnsOverride,omitempty"`
-	DNSTunnel                    *bool    `json:"dnsTunnel,omitempty"`
-	PrimaryDNS                   *string  `json:"primaryDNS,omitempty"`
-	SecondaryDNS                 *string  `json:"secondaryDNS,omitempty"`
-	MatchDomains                 []string `json:"dnsMatchDomains,omitempty"`
-	MTU                          *int     `json:"mtu,omitempty"`
-	DefaultServerURL             *string  `json:"defaultServerURL,omitempty"`
-	UserSettingsDisabled         *bool    `json:"userSettingsDisabled,omitempty"`
-	AuthPath                     *string  `json:"authPath,omitempty"`
-	SessionCookieName            *string  `json:"sessionCookieName,omitempty"`
-	OpenStatusTabOnConnect       *bool    `json:"openStatusTabOnConnect,omitempty"`
-	PreferLocalRoutes            *bool    `json:"preferLocalRoutes,omitempty"`
-	ExitNodeTakesPrecedence      *bool    `json:"exitNodeTakesPrecedence,omitempty"`
-	AutoConnectAtLogin           *bool    `json:"autoConnectAtLogin,omitempty"`
-	OpenUIAtLogin                *bool    `json:"openUIAtLogin,omitempty"`
-	AutoUpdateChecksEnabled      *bool    `json:"autoUpdateChecksEnabled,omitempty"`
-	CheckForUpdatesButtonEnabled *bool    `json:"checkForUpdatesButtonEnabled,omitempty"`
-	UpdateCheckIntervalSeconds   *int     `json:"updateCheckIntervalSeconds,omitempty"`
-	AutoDownloadUpdatesEnabled   *bool    `json:"autoDownloadUpdatesEnabled,omitempty"`
+	DNSOverride                  *bool                `json:"dnsOverride,omitempty"`
+	DNSTunnel                    *bool                `json:"dnsTunnel,omitempty"`
+	PrimaryDNS                   *string              `json:"primaryDNS,omitempty"`
+	SecondaryDNS                 *string              `json:"secondaryDNS,omitempty"`
+	MatchDomains                 []olmdns.MatchDomain `json:"dnsMatchDomains,omitempty"`
+	MTU                          *int                 `json:"mtu,omitempty"`
+	DefaultServerURL             *string              `json:"defaultServerURL,omitempty"`
+	UserSettingsDisabled         *bool                `json:"userSettingsDisabled,omitempty"`
+	AuthPath                     *string              `json:"authPath,omitempty"`
+	SessionCookieName            *string              `json:"sessionCookieName,omitempty"`
+	OpenStatusTabOnConnect       *bool                `json:"openStatusTabOnConnect,omitempty"`
+	PreferLocalRoutes            *bool                `json:"preferLocalRoutes,omitempty"`
+	ExitNodeTakesPrecedence      *bool                `json:"exitNodeTakesPrecedence,omitempty"`
+	AutoConnectAtLogin           *bool                `json:"autoConnectAtLogin,omitempty"`
+	OpenUIAtLogin                *bool                `json:"openUIAtLogin,omitempty"`
+	AutoUpdateChecksEnabled      *bool                `json:"autoUpdateChecksEnabled,omitempty"`
+	CheckForUpdatesButtonEnabled *bool                `json:"checkForUpdatesButtonEnabled,omitempty"`
+	UpdateCheckIntervalSeconds   *int                 `json:"updateCheckIntervalSeconds,omitempty"`
+	AutoDownloadUpdatesEnabled   *bool                `json:"autoDownloadUpdatesEnabled,omitempty"`
 	// ShowResourcesInMenu shows the Resources section in the tray popup (default on).
 	ShowResourcesInMenu *bool `json:"showResourcesInMenu,omitempty"`
 	// ResourcesCollapsed folds the tray popup's Resources section to its header.
@@ -216,10 +217,11 @@ func (cm *ConfigManager) GetSecondaryDNS() string {
 	return ""
 }
 
-// GetMatchDomains returns the configured FQDN wildcard match-domain patterns
-// (see olm's MatchDomains) or an empty slice if not set, meaning every domain
+// GetMatchDomains returns the configured match domains (see olm's
+// dns.MatchDomain): FQDN wildcard patterns, each with optional DNS servers and
+// tunnel setting of its own. An empty slice if not set, meaning every domain
 // is checked against local records/upstream DNS.
-func (cm *ConfigManager) GetMatchDomains() []string {
+func (cm *ConfigManager) GetMatchDomains() []olmdns.MatchDomain {
 	cm.mu.RLock()
 	defer cm.mu.RUnlock()
 
@@ -229,8 +231,8 @@ func (cm *ConfigManager) GetMatchDomains() []string {
 	return nil
 }
 
-// SetMatchDomains sets the FQDN wildcard match-domain patterns and saves to config
-func (cm *ConfigManager) SetMatchDomains(value []string) bool {
+// SetMatchDomains sets the match domains and saves to config
+func (cm *ConfigManager) SetMatchDomains(value []olmdns.MatchDomain) bool {
 	cm.mu.Lock()
 	defer cm.mu.Unlock()
 
@@ -773,7 +775,7 @@ func mergeConfig(base, override *Config) *Config {
 		merged.SecondaryDNS = &v
 	}
 	if len(override.MatchDomains) > 0 {
-		merged.MatchDomains = append([]string(nil), override.MatchDomains...)
+		merged.MatchDomains = append([]olmdns.MatchDomain(nil), override.MatchDomains...)
 	}
 	if override.MTU != nil {
 		v := *override.MTU
@@ -886,7 +888,7 @@ func copyConfig(src *Config) *Config {
 		cfg.SecondaryDNS = &secondaryDNS
 	}
 	if len(src.MatchDomains) > 0 {
-		cfg.MatchDomains = append([]string(nil), src.MatchDomains...)
+		cfg.MatchDomains = append([]olmdns.MatchDomain(nil), src.MatchDomains...)
 	}
 	if src.MTU != nil {
 		mtu := *src.MTU
