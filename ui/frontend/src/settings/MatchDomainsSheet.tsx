@@ -36,6 +36,23 @@ function tunnelOf(row: Draft): boolean | null {
     return row.tunnel === false ? false : null;
 }
 
+/** A red circle with a minus, like macOS's minus.circle.fill. */
+function RemoveIcon() {
+    return (
+        <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden>
+            <circle cx="8" cy="8" r="8" className="fill-mac-danger" />
+            <rect
+                x="4"
+                y="7.25"
+                width="8"
+                height="1.5"
+                rx="0.75"
+                fill="white"
+            />
+        </svg>
+    );
+}
+
 /** The row's summary on the Connection tab. */
 export function matchDomainsSummary(entries: MatchDomainEntry[] | null) {
     const count = entries?.length ?? 0;
@@ -175,6 +192,16 @@ export function MatchDomainsSheet({
                         not <span className="font-mono">corp.internal</span>{" "}
                         itself.
                     </li>
+                    <li>
+                        <span className="font-mono">?</span> matches exactly one
+                        character, so{" "}
+                        <span className="font-mono">host-0?.corp.internal</span>{" "}
+                        matches{" "}
+                        <span className="font-mono">host-01.corp.internal</span>{" "}
+                        but not{" "}
+                        <span className="font-mono">host-10.corp.internal</span>
+                        .
+                    </li>
                 </ul>
             </WarningBox>
 
@@ -230,13 +257,15 @@ export function MatchDomainsSheet({
                                     }
                                 />
                             </div>
-                            <Button
-                                size="small"
+                            <button
+                                type="button"
+                                className="flex h-[22px] w-[22px] items-center justify-center rounded-full enabled:active:brightness-90"
                                 aria-label={`Remove ${row.domain || "name"}`}
+                                title={`Remove ${row.domain || "name"}`}
                                 onClick={() => remove(row.id)}
                             >
-                                −
-                            </Button>
+                                <RemoveIcon />
+                            </button>
                         </div>
                     ))}
                 </div>
