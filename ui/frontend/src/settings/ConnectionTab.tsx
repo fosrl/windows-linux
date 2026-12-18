@@ -77,6 +77,12 @@ export function ConnectionTab({
     /** Whether a setting is read-only, because of an administrator or the org's server. */
     const locked = (field: keyof Settings) =>
         disabled || managedByServer(field);
+    /**
+     * The rest of the DNS section only does anything with Enable Aliases on,
+     * so it can't be changed while that's off.
+     */
+    const dnsLocked = (field: keyof Settings) =>
+        locked(field) || !settings.dnsOverride;
     /** A setting's name, with a lock when the org's server manages it. */
     const title = (text: string, field: keyof Settings) => (
         <SettingTitle locked={managedByServer(field)} orgName={orgName}>
@@ -171,7 +177,7 @@ export function ConnectionTab({
                         <Switch
                             label="DNS Over Tunnel"
                             checked={settings.dnsTunnel}
-                            disabled={locked("dnsTunnel")}
+                            disabled={dnsLocked("dnsTunnel")}
                             onChange={(v) => toggle({ dnsTunnel: v })}
                         />
                     </Row>
@@ -184,7 +190,7 @@ export function ConnectionTab({
                         <Value>{settings.primaryDns || "System DNS"}</Value>
                         <Button
                             size="small"
-                            disabled={locked("primaryDns")}
+                            disabled={dnsLocked("primaryDns")}
                             onClick={() => setEditing("primaryDns")}
                         >
                             Set...
@@ -199,7 +205,7 @@ export function ConnectionTab({
                         <Value>{settings.secondaryDns || "System DNS"}</Value>
                         <Button
                             size="small"
-                            disabled={locked("secondaryDns")}
+                            disabled={dnsLocked("secondaryDns")}
                             onClick={() => setEditing("secondaryDns")}
                         >
                             Set...
@@ -215,7 +221,7 @@ export function ConnectionTab({
                         </Value>
                         <Button
                             size="small"
-                            disabled={locked("matchDomains")}
+                            disabled={dnsLocked("matchDomains")}
                             onClick={() => setEditing("matchDomains")}
                         >
                             Set...

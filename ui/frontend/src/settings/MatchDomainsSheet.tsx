@@ -15,7 +15,8 @@ import {
  * through the tunnel (tunnel true), unchecked follows the DNS Over Tunnel
  * setting (tunnel null). Sending over the local network (tunnel false) can only
  * be set in the config file for now; such a row shows unchecked and keeps false
- * unless the box is checked.
+ * unless the box is checked. The box only applies to the row's own servers, so
+ * it's off and can't be checked while the row has none.
  */
 type Draft = {
     id: number;
@@ -25,8 +26,13 @@ type Draft = {
     tunnel: boolean | null;
 };
 
+/** Splits typed servers on commas and whitespace. */
+function serversOf(row: Draft): string[] {
+    return row.servers.split(/[\s,]+/).filter(Boolean);
+}
+
 function tunnelOf(row: Draft): boolean | null {
-    if (row.overTunnel) return true;
+    if (row.overTunnel && serversOf(row).length > 0) return true;
     return row.tunnel === false ? false : null;
 }
 
@@ -88,7 +94,7 @@ export function MatchDomainsSheet({
         try {
             const entries: MatchDomainEntry[] = rows.map((row) => ({
                 domain: row.domain.trim(),
-                servers: row.servers.split(/[\s,]+/).filter(Boolean),
+                servers: serversOf(row),
                 tunnel: tunnelOf(row)
             }));
             const result = await onSave(entries);
@@ -136,23 +142,27 @@ export function MatchDomainsSheet({
             <WarningBox title="How lookups are routed">
                 <ul className="list-disc space-y-0.5 pl-3.5">
                     <li>
-                        If no names are entered below, all names are
-                        captured by Pangolin and routed to the upstream servers
-                        (default configuration). If names are entered, a name
-                        that doesn't match any name here skips Pangolin and
-                        goes to your computer's own DNS servers.
+                        If no names are entered below, all names are captured by
+                        Pangolin and routed to the upstream servers (default
+                        configuration). If names are entered, a name that
+                        doesn't match any name here skips Pangolin and goes to
+                        your computer's own DNS servers.
                     </li>
                     <li>
-                        Names are checked top to bottom, and the first match
-                        is used.
+                        Names are checked top to bottom, and the first match is
+                        used.
                     </li>
                     <li>
+                        To give a name more than one DNS server, separate them
+                        with commas, like{" "}
+                        <span className="font-mono">10.0.0.53, 10.0.0.54</span>.
                         A name with no DNS servers uses the Primary and
                         Secondary Upstream DNS Servers.
                     </li>
                     <li>
-                        Send Over Tunnel sends that name's lookups through the
-                        tunnel. Left unchecked, the name follows the DNS Over
+                        Send Over Tunnel sends lookups to that name's DNS
+                        servers through the tunnel, so it needs at least one
+                        server. Left unchecked, the name follows the DNS Over
                         Tunnel setting. Servers reached through the tunnel must
                         be IPv4 addresses that a Pangolin resource covers.
                     </li>
@@ -173,7 +183,9 @@ export function MatchDomainsSheet({
                     All names
                 </div>
             ) : (
-                <div className="flex max-h-[300px] flex-col gap-1.5 overflow-y-auto">
+                // The padding, offset by the negative margin, keeps the
+                // fields' focus rings inside the scrolling area.
+                <div className="-m-[3px] flex max-h-[306px] flex-col gap-1.5 overflow-y-auto p-[3px]">
                     <div className="grid grid-cols-[1.1fr_1.3fr_auto_auto] gap-x-2 px-0.5 text-[11px] text-mac-secondary">
                         <span>Name</span>
                         <span>DNS Servers</span>
@@ -208,7 +220,11 @@ export function MatchDomainsSheet({
                             <div className="w-[130px]">
                                 <Checkbox
                                     title="Send Over Tunnel"
-                                    checked={row.overTunnel}
+                                    disabled={serversOf(row).length === 0}
+                                    checked={
+                                        row.overTunnel &&
+                                        serversOf(row).length > 0
+                                    }
                                     onChange={(overTunnel) =>
                                         update(row.id, { overTunnel })
                                     }
