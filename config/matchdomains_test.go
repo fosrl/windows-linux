@@ -77,3 +77,40 @@ func TestServerMatchDomainRoutesWin(t *testing.T) {
 		t.Errorf("older server: got %+v, want %+v", got, want)
 	}
 }
+
+func TestOrgMatchDomainsFollowOwnSettings(t *testing.T) {
+	global := olmdns.MatchDomainsFromStrings([]string{"*.corp.internal"})
+	cm := &ConfigManager{
+		configPath: t.TempDir() + "/pangolin.json",
+		config:     &Config{MatchDomains: global},
+	}
+
+	// Own settings start with a copy of the global list.
+	if !cm.GiveOrgOwnSettings("a") {
+		t.Fatal("GiveOrgOwnSettings failed")
+	}
+	if got := cm.GetOrgConfig("a").MatchDomains; !reflect.DeepEqual(got, global) {
+		t.Errorf("copied list = %+v, want %+v", got, global)
+	}
+
+	// An empty list of the org's own matches every domain and survives a save.
+	if !cm.UpdateOrgConfig("a", OrgConfig{MatchDomains: []olmdns.MatchDomain{}}) {
+		t.Fatal("UpdateOrgConfig failed")
+	}
+	reloaded := &ConfigManager{configPath: cm.configPath}
+	reloaded.config = reloaded.load()
+	if got := reloaded.GetOrgConfig("a").MatchDomains; got == nil || len(got) != 0 {
+		t.Errorf("own empty list after reload = %#v, want an empty list", got)
+	}
+	if got := reloaded.EffectiveSettings("a", nil).MatchDomains; len(got) != 0 {
+		t.Errorf("effective = %+v, want no match domains", got)
+	}
+
+	// Reset gives the org the global list again.
+	if !cm.ResetOrgConfig("a") {
+		t.Fatal("ResetOrgConfig failed")
+	}
+	if got := cm.EffectiveSettings("a", nil).MatchDomains; !reflect.DeepEqual(got, global) {
+		t.Errorf("after reset = %+v, want %+v", got, global)
+	}
+}

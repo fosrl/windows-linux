@@ -8,12 +8,14 @@ toggle. They differ in how a package is downloaded and installed.
 ## Signed manifest
 
 `latest.sig` is signify's embedded format (`signify -S -e`):
+
 ```
 untrusted comment: ...                      ← not signed
 <base64 Ed25519 signature (10-byte header + 64 bytes)>
 <b2sum-256 hex>  <file name>  <download location>     ← signed text, one line per file
 ...
 ```
+
 `updater/signify.go` `readFileList` verifies with `releasePublicKeyBase64`
 (`updater/constants.go`, a `var` so test builds can override it via
 `-ldflags -X`). **Any edit to a line, including the URL, breaks the
@@ -24,6 +26,7 @@ signature**; re-sign with `scripts/sign-manifest.sh signing-keys/release.sec
 `findCandidate` (`updater/versions.go`) picks the first file matching this
 machine's `candidatePattern()` whose version (numeric dot parts only; each
 part parsed as uint16) is newer than `version.Number`:
+
 - Windows: `pangolin-<arch>-<ver>.msi` (`pangolin-amd64-…`).
 - Linux: `pangolin-client-<goarch>-<ver>` + `.deb` / `.rpm` / `.pkg.tar.zst`
   according to `/usr/share/pangolin-client/package-format` (`deb`, `rpm`,
@@ -36,6 +39,7 @@ list plain X.Y.Z files.
 
 Download location: absolute URL, or a path relative to the update server.
 Manifests point at GitHub release assets:
+
 - Windows: `https://github.com/fosrl/windows-linux/releases/download/windows-<ver>/<file>`
 - Linux: `https://github.com/fosrl/windows-linux/releases/download/linux-<ver>/<file>`
   (`scripts/generate-linux-manifest.sh`, override with
@@ -44,6 +48,7 @@ Manifests point at GitHub release assets:
 ## Update server
 
 S3 bucket `s3://static.pangolin.net/` served at `https://static.pangolin.net`:
+
 - `/windows-client/latest.sig` plus one `<version>.sig` per release (0.5.0 …
   0.16.0 as of 2026-11-05).
 - `/linux-client/latest.sig` (it returned 403 on 2026-11-05 because it hadn't
@@ -65,6 +70,7 @@ FoundUpdate ──auto-download wanted, staged──▶ UpdateDownloaded
 UpdateDownloaded ──7 days not installed──▶ InstallReminder   (hourly ticker)
 UpdatesDisabledUnofficialBuild (Windows unsigned builds)
 ```
+
 `HasUpdate()` is true for Found/Downloaded/Reminder. `checkForUpdates`
 loop: optional boot jitter 2–5 min (`services.StartedAtBoot`, Windows only),
 check, stage if `autoDownloadUpdatesWanted()`, notify UIs on change, sleep
@@ -110,14 +116,14 @@ on disk and the next daemon start installs them.
 
 ### Install triggers
 
-| Trigger | Windows (`service_windows.go`) | Linux (`daemon_linux.go`) |
-| --- | --- | --- |
-| User quits Pangolin | UI exits, session still alive, Always-On off, no other session's UI → silent msiexec | UI detaches, Always-On off, after 2s `loginctl` says user active/online, no other UI attached → silent install |
-| UI launch | `goStartProcess`: no other UI → install with msiexec progress on that desktop instead of launching; new service launches the UI | attach replies `attachUpdating` (3); UI runs `ui.RunInstallingUpdate` ("Updating Pangolin…" window), polls `Q` every 2s (≤15 min), then `syscall.Exec`s itself so the new binary runs |
-| Manager start (boot) | install before launching any UI | install before any attach succeeds |
-| Always-On relaunch | relaunch path installs first | relaunch goes through the attach path |
-| Sign-out / reboot / shutdown | never | never (logind check; shutdown check) |
-| Manual "Install Update" | admin (UAC token) | admin (root/sudo/wheel/admin) if nothing staged; **anyone** if staged (same as quitting) |
+| Trigger                      | Windows (`service_windows.go`)                                                                                                  | Linux (`daemon_linux.go`)                                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User quits Pangolin          | UI exits, session still alive, Always-On off, no other session's UI → silent msiexec                                            | UI detaches, Always-On off, after 2s `loginctl` says user active/online, no other UI attached → silent install                                                                        |
+| UI launch                    | `goStartProcess`: no other UI → install with msiexec progress on that desktop instead of launching; new service launches the UI | attach replies `attachUpdating` (3); UI runs `ui.RunInstallingUpdate` ("Updating Pangolin…" window), polls `Q` every 2s (≤15 min), then `syscall.Exec`s itself so the new binary runs |
+| Manager start (boot)         | install before launching any UI                                                                                                 | install before any attach succeeds                                                                                                                                                    |
+| Always-On relaunch           | relaunch path installs first                                                                                                    | relaunch goes through the attach path                                                                                                                                                 |
+| Sign-out / reboot / shutdown | never                                                                                                                           | never (logind check; shutdown check)                                                                                                                                                  |
+| Manual "Install Update"      | admin (UAC token)                                                                                                               | admin (root/sudo/wheel/admin) if nothing staged; **anyone** if staged (same as quitting)                                                                                              |
 
 ## Windows install path
 
@@ -137,12 +143,12 @@ override exists but is commented out).
 - Install in a **transient systemd unit** so the package's postinst restarting
   `pangolin-client.service` doesn't kill the install:
   `systemd-run --unit=pangolin-client-update-<ts> --collect --wait --quiet
-  --setenv=DEBIAN_FRONTEND=noninteractive --setenv=ZYPP_LOCK_TIMEOUT=300 -- <cmd>`.
+--setenv=DEBIAN_FRONTEND=noninteractive --setenv=ZYPP_LOCK_TIMEOUT=300 -- <cmd>`.
   Errors name the unit: `journalctl -u pangolin-client-update-<ts>`.
 - Commands (`installCommand`):
-  - deb: `apt-get install -y -o Dpkg::Options::=--force-confold -o DPkg::Lock::Timeout=300 <file>` (fallback `dpkg -i --force-confold`)
-  - rpm: `dnf install -y --nogpgcheck` / `zypper --non-interactive install --allow-unsigned-rpm` / `yum install -y --nogpgcheck` / `rpm -U --replacepkgs`
-  - Arch: wait up to 5 min for `/var/lib/pacman/db.lck` to go away, then `pacman -U --noconfirm`
+    - deb: `apt-get install -y -o Dpkg::Options::=--force-confold -o DPkg::Lock::Timeout=300 <file>` (fallback `dpkg -i --force-confold`)
+    - rpm: `dnf install -y --nogpgcheck` / `zypper --non-interactive install --allow-unsigned-rpm` / `yum install -y --nogpgcheck` / `rpm -U --replacepkgs`
+    - Arch: wait up to 5 min for `/var/lib/pacman/db.lck` to go away, then `pacman -U --noconfirm`
 - Packages aren't signed for the package manager; the signed manifest is what
   vouches for them. A system with pacman `LocalFileSigLevel = Required` will
   refuse the Arch package.
@@ -154,11 +160,11 @@ override exists but is commented out).
 
 ### Manual-update installs (`updater.ManualUpdate`)
 
-| `package-format` | Behavior |
-| --- | --- |
-| `deb`, `rpm`, `archlinux` | in-app updates (manual + silent) |
-| `aur` (written by the AUR PKGBUILD) | notify only; window shows `yay -Syu pangolin-client-bin` with Copy |
-| missing (tar.gz, `make install-linux`, hand builds) | notify only; link to GitHub releases `?q=linux-` |
+| `package-format`                                    | Behavior                                                           |
+| --------------------------------------------------- | ------------------------------------------------------------------ |
+| `deb`, `rpm`, `archlinux`                           | in-app updates (manual + silent)                                   |
+| `aur` (written by the AUR PKGBUILD)                 | notify only; window shows `yay -Syu pangolin-client-bin` with Copy |
+| missing (tar.gz, `make install-linux`, hand builds) | notify only; link to GitHub releases `?q=linux-`                   |
 
 History: Arch originally was notify-only too (2026-10-30 decision). On
 2026-11-05 the owner chose in-app updates for the release `.pkg.tar.zst`

@@ -32,6 +32,10 @@ type Settings struct {
 	SecondaryDNS            string `json:"secondaryDns"`
 	MTU                     string `json:"mtu"`
 	ExitNodeTakesPrecedence bool   `json:"exitNodeTakesPrecedence"`
+	// MatchDomains are the domains the DNS proxy resolves, each with optional
+	// DNS servers of its own. Empty matches every domain. They're saved with
+	// SettingsService.SetMatchDomains, not Update.
+	MatchDomains []MatchDomainEntry `json:"matchDomains"`
 	// AutoDownloadUpdates downloads updates silently and installs them the next
 	// time Pangolin quits or starts. It is an application setting, so always global.
 	AutoDownloadUpdates bool `json:"autoDownloadUpdates"`
@@ -210,12 +214,15 @@ func managedFields(server *config.ClientSettings) []string {
 	if server.ExitNodeTakesPrecedence != nil {
 		managed = append(managed, "exitNodeTakesPrecedence")
 	}
+	if len(server.ManagedMatchDomains()) > 0 {
+		managed = append(managed, "matchDomains")
+	}
 	return managed
 }
 
 func currentSettings() Settings {
 	if configManager == nil {
-		return Settings{MTU: "1280", Managed: []string{}}
+		return Settings{MTU: "1280", MatchDomains: []MatchDomainEntry{}, Managed: []string{}}
 	}
 	cm := configManager
 	orgID, orgName := currentOrgInfo()
@@ -230,6 +237,7 @@ func currentSettings() Settings {
 		SecondaryDNS:                   effective.SecondaryDNS,
 		MTU:                            strconv.Itoa(effective.MTU),
 		ExitNodeTakesPrecedence:        effective.ExitNodeTakesPrecedence,
+		MatchDomains:                   matchDomainEntries(effective.MatchDomains),
 		AutoDownloadUpdates:            cm.GetAutoDownloadUpdates(),
 		AutoDownloadUpdatesUnavailable: autoDownloadUpdatesUnavailable(),
 		ShowResources:                  cm.GetShowResourcesInMenu(),

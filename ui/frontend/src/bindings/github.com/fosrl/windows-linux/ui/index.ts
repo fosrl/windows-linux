@@ -35,6 +35,7 @@ export type {
     LoginRequest,
     LoginView,
     LogsSnapshot,
+    MatchDomainEntry,
     MenuItem,
     MenuResources,
     MenuState,

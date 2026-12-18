@@ -8,82 +8,82 @@ name: AUR
 #   pangolin-client-bin. Without it the PKGBUILD is only kept as an artifact.
 
 on:
-  # release:
-  #   types: [published]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Published Linux release to package (linux-X.Y.Z)"
-        required: true
-        type: string
+    # release:
+    #   types: [published]
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: "Published Linux release to package (linux-X.Y.Z)"
+                required: true
+                type: string
 
 permissions:
-  contents: read
+    contents: read
 
 jobs:
-  aur:
-    # Only Linux releases; the AUR has no prereleases, and pkgver can't contain "-".
-    if: ${{ github.event_name == 'workflow_dispatch' || (startsWith(github.event.release.tag_name, 'linux-') && !github.event.release.prerelease) }}
-    runs-on: ubuntu-24.04
-    container: archlinux:latest
-    env:
-      TAG: ${{ inputs.tag || github.event.release.tag_name }}
-    steps:
-      - name: Install tools
-        run: pacman -Syu --noconfirm --needed base-devel git openssh
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ env.TAG }}
-
-      - name: Make the PKGBUILD
-        run: |
-          set -eu
-          case "$TAG" in linux-*) ;; *) echo "Not a Linux release tag: $TAG" >&2; exit 1 ;; esac
-          VERSION="${TAG#linux-}"
-          case "$VERSION" in *-*) echo "Not packaging prerelease $TAG" >&2; exit 1 ;; esac
-          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
-          sum() { curl -fsSL "$base/pangolin-client-$1-${VERSION}.pkg.tar.zst" | sha256sum | cut -d' ' -f1; }
-          amd64=$(sum amd64)
-          arm64=$(sum arm64)
-          mkdir -p aur-out
-          sed -e "s/@VERSION@/${VERSION}/" -e "s/@SHA256_AMD64@/${amd64}/" -e "s/@SHA256_ARM64@/${arm64}/" \
-            packaging/linux/aur/PKGBUILD.in > aur-out/PKGBUILD
-          cp packaging/linux/aur/pangolin-client-bin.install aur-out/
-          useradd -m builder
-          chown -R builder aur-out
-          su builder -c "cd aur-out && makepkg --printsrcinfo > .SRCINFO"
-          cat aur-out/PKGBUILD
-
-      - name: Push to the AUR
+    aur:
+        # Only Linux releases; the AUR has no prereleases, and pkgver can't contain "-".
+        if: ${{ github.event_name == 'workflow_dispatch' || (startsWith(github.event.release.tag_name, 'linux-') && !github.event.release.prerelease) }}
+        runs-on: ubuntu-24.04
+        container: archlinux:latest
         env:
-          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-        run: |
-          set -eu
-          if [ -z "${AUR_SSH_PRIVATE_KEY}" ]; then
-            echo "::warning::AUR_SSH_PRIVATE_KEY is not set; not pushing"
-            exit 0
-          fi
-          mkdir -p ~/.ssh
-          printf '%s\n' "${AUR_SSH_PRIVATE_KEY}" > ~/.ssh/aur
-          chmod 600 ~/.ssh/aur
-          ssh-keyscan -t ed25519 aur.archlinux.org >> ~/.ssh/known_hosts
-          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur -o IdentitiesOnly=yes"
-          git clone ssh://aur@aur.archlinux.org/pangolin-client-bin.git aur-repo
-          cp aur-out/PKGBUILD aur-out/.SRCINFO aur-out/pangolin-client-bin.install aur-repo/
-          cd aur-repo
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add PKGBUILD .SRCINFO pangolin-client-bin.install
-          if git diff --cached --quiet; then
-            echo "AUR package is already at ${TAG#linux-}"
-            exit 0
-          fi
-          git commit -m "Update to ${TAG#linux-}"
-          git push origin HEAD:master
+            TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        steps:
+            - name: Install tools
+              run: pacman -Syu --noconfirm --needed base-devel git openssh
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: aur-pkgbuild
-          path: aur-out
-          include-hidden-files: true
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  ref: ${{ env.TAG }}
+
+            - name: Make the PKGBUILD
+              run: |
+                  set -eu
+                  case "$TAG" in linux-*) ;; *) echo "Not a Linux release tag: $TAG" >&2; exit 1 ;; esac
+                  VERSION="${TAG#linux-}"
+                  case "$VERSION" in *-*) echo "Not packaging prerelease $TAG" >&2; exit 1 ;; esac
+                  base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+                  sum() { curl -fsSL "$base/pangolin-client-$1-${VERSION}.pkg.tar.zst" | sha256sum | cut -d' ' -f1; }
+                  amd64=$(sum amd64)
+                  arm64=$(sum arm64)
+                  mkdir -p aur-out
+                  sed -e "s/@VERSION@/${VERSION}/" -e "s/@SHA256_AMD64@/${amd64}/" -e "s/@SHA256_ARM64@/${arm64}/" \
+                    packaging/linux/aur/PKGBUILD.in > aur-out/PKGBUILD
+                  cp packaging/linux/aur/pangolin-client-bin.install aur-out/
+                  useradd -m builder
+                  chown -R builder aur-out
+                  su builder -c "cd aur-out && makepkg --printsrcinfo > .SRCINFO"
+                  cat aur-out/PKGBUILD
+
+            - name: Push to the AUR
+              env:
+                  AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+              run: |
+                  set -eu
+                  if [ -z "${AUR_SSH_PRIVATE_KEY}" ]; then
+                    echo "::warning::AUR_SSH_PRIVATE_KEY is not set; not pushing"
+                    exit 0
+                  fi
+                  mkdir -p ~/.ssh
+                  printf '%s\n' "${AUR_SSH_PRIVATE_KEY}" > ~/.ssh/aur
+                  chmod 600 ~/.ssh/aur
+                  ssh-keyscan -t ed25519 aur.archlinux.org >> ~/.ssh/known_hosts
+                  export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur -o IdentitiesOnly=yes"
+                  git clone ssh://aur@aur.archlinux.org/pangolin-client-bin.git aur-repo
+                  cp aur-out/PKGBUILD aur-out/.SRCINFO aur-out/pangolin-client-bin.install aur-repo/
+                  cd aur-repo
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git add PKGBUILD .SRCINFO pangolin-client-bin.install
+                  if git diff --cached --quiet; then
+                    echo "AUR package is already at ${TAG#linux-}"
+                    exit 0
+                  fi
+                  git commit -m "Update to ${TAG#linux-}"
+                  git push origin HEAD:master
+
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: aur-pkgbuild
+                  path: aur-out
+                  include-hidden-files: true

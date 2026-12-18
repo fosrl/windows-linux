@@ -17,6 +17,7 @@ GOOS=windows go vet -unsafeptr=false ./... && GOOS=windows go build -tags produc
 make build-linux
 cd ui/frontend && npm run typecheck
 ```
+
 Pre-existing `gofmt` complaints (import order) exist in files nobody touched;
 don't mix reformatting into feature changes.
 
@@ -35,9 +36,11 @@ logging: machine config `{"logLevel": "debug"}` in
 `~/.local/state/pangolin-client/logs/pangolin.log`.
 
 Run a background UI from a tool call without killing your shell:
+
 ```sh
 setsid nohup ./build/pangolin-client > $S/ui.log 2>&1 < /dev/null &
 ```
+
 Don't `pkill -f pangolin-client` with a pattern that also matches the shell
 running the command (it killed the shell once).
 
@@ -51,10 +54,13 @@ busctl --user get-property $ID /StatusNotifierItem org.kde.StatusNotifierItem To
 busctl --user call $ID /MenuBar com.canonical.dbusmenu GetLayout iias 0 -- -1 0
 busctl --user call $ID /MenuBar com.canonical.dbusmenu Event isvu 1 clicked s "" 0   # Quit
 ```
+
 Log real clicks to see what Plasma sends:
+
 ```sh
 dbus-monitor --session "type='method_call',interface='org.kde.StatusNotifierItem',member='Activate'"
 ```
+
 Read popup geometry from X: `DISPLAY=:1` on this machine (XWayland), use
 `xdotool search --classname pangolin-client`, `xwininfo`, `xprop -root
 _NET_ACTIVE_WINDOW`, `xdpyinfo | grep dimensions`, `xrdb -query | grep dpi`.
@@ -106,28 +112,28 @@ Recipe (used 2026-11-02, -05, -06):
 1. Throwaway signify key: `signify -G -n -p pub -s sec` (Debian:
    `signify-openbsd`); public key base64 = second line of `pub`.
 2. Build two versions with test overrides:
-   ```sh
-   LD="-s -w -X github.com/fosrl/windows-linux/version.Number=0.16.0 \
-     -X github.com/fosrl/windows-linux/updater.releasePublicKeyBase64=$PUB \
-     -X github.com/fosrl/windows-linux/updater.updateBaseURL=http://172.17.0.1:8765"
-   CGO_ENABLED=1 go build -tags "gtk3 production" -ldflags="$LD" -o old/pangolin-client .
-   # same with version.Number=0.16.1 → new/
-   ```
-   Package each with nfpm (`VERSION=… GOARCH=amd64 BINARY=… nfpm pkg -f
-   packaging/linux/nfpm.yaml -p deb|rpm|archlinux -t …`). Release packages
-   should be built in `ubuntu:22.04` for glibc; for local tests the host build is fine.
+    ```sh
+    LD="-s -w -X github.com/fosrl/windows-linux/version.Number=0.16.0 \
+      -X github.com/fosrl/windows-linux/updater.releasePublicKeyBase64=$PUB \
+      -X github.com/fosrl/windows-linux/updater.updateBaseURL=http://172.17.0.1:8765"
+    CGO_ENABLED=1 go build -tags "gtk3 production" -ldflags="$LD" -o old/pangolin-client .
+    # same with version.Number=0.16.1 → new/
+    ```
+    Package each with nfpm (`VERSION=… GOARCH=amd64 BINARY=… nfpm pkg -f
+packaging/linux/nfpm.yaml -p deb|rpm|archlinux -t …`). Release packages
+    should be built in `ubuntu:22.04` for glibc; for local tests the host build is fine.
 3. Manifest: `DOWNLOAD_LOCATION_TEMPLATE='http://172.17.0.1:8765/pkgs/%s'`
    (one `%s` = file name) `scripts/generate-linux-manifest.sh <new pkgs>`,
    sign with the test key, serve with `python3 -m http.server 8765` so that
    `/linux-client/latest.sig` and `/pkgs/<file>` exist. 172.17.0.1 is the
    docker bridge.
 4. Systemd container:
-   ```sh
-   docker run -d --name pg-deb --privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock \
-     -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v $S/pkgs:/pkgs:ro -v $S/e2e:/e2e:ro \
-     pangolin-upd-ubuntu /sbin/init
-   docker exec pg-deb /e2e/test.sh deb
-   ```
+    ```sh
+    docker run -d --name pg-deb --privileged --cgroupns=host --tmpfs /run --tmpfs /run/lock \
+      -v /sys/fs/cgroup:/sys/fs/cgroup:rw -v $S/pkgs:/pkgs:ro -v $S/e2e:/e2e:ro \
+      pangolin-upd-ubuntu /sbin/init
+    docker exec pg-deb /e2e/test.sh deb
+    ```
 5. In the scenario script: install the old package, create a user (**uid 1001
    on Ubuntu**: the image already has uid 1000 `ubuntu`), give them a real
    logind session with `systemd-run --uid=1001 -p PAMName=login …` (needed for
@@ -135,7 +141,7 @@ Recipe (used 2026-11-02, -05, -06):
    PAM stack doesn't open a logind session, so adapt), write their
    `~/.config/pangolin-client/pangolin.json` with
    `{"autoDownloadUpdatesEnabled": true, "onboardingSeenWelcome": true,
-   "onboardingAcknowledgedPrivacy": true}`, drive a fake UI client to attach /
+"onboardingAcknowledgedPrivacy": true}`, drive a fake UI client to attach /
    turn on downloads / quit, then assert the installed version
    (`dpkg-query`/`rpm -q`/`pacman -Q`), service enabled + new PID, staged dir
    emptied, relaunch file handled.

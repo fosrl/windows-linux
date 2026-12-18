@@ -42,13 +42,13 @@ Your sign-ins and logs stay in `/var/lib/pangolin-client` and
 
 ## What's inside
 
-| File | Installed to |
-| --- | --- |
-| `bin/pangolin-client` | `$PREFIX/bin/` |
-| `share/applications/pangolin-client.desktop` | `$PREFIX/share/applications/` |
+| File                                                   | Installed to                                |
+| ------------------------------------------------------ | ------------------------------------------- |
+| `bin/pangolin-client`                                  | `$PREFIX/bin/`                              |
+| `share/applications/pangolin-client.desktop`           | `$PREFIX/share/applications/`               |
 | `share/icons/hicolor/256x256/apps/pangolin-client.png` | `$PREFIX/share/icons/hicolor/256x256/apps/` |
-| `share/gnome-shell/extensions/pangolin@pangolin.net/` | `$PREFIX/share/gnome-shell/extensions/` |
-| `share/polkit-1/actions/net.pangolin.client.policy` | `/usr/share/polkit-1/actions/` |
-| `etc/xdg/autostart/pangolin-client-autostart.desktop` | `/etc/xdg/autostart/` |
-| `lib/systemd/system/pangolin-client.service` | `/etc/systemd/system/` (systemd) |
-| `etc/init.d/pangolin-client` | `/etc/init.d/` (OpenRC) |
+| `share/gnome-shell/extensions/pangolin@pangolin.net/`  | `$PREFIX/share/gnome-shell/extensions/`     |
+| `share/polkit-1/actions/net.pangolin.client.policy`    | `/usr/share/polkit-1/actions/`              |
+| `etc/xdg/autostart/pangolin-client-autostart.desktop`  | `/etc/xdg/autostart/`                       |
+| `lib/systemd/system/pangolin-client.service`           | `/etc/systemd/system/` (systemd)            |
+| `etc/init.d/pangolin-client`                           | `/etc/init.d/` (OpenRC)                     |

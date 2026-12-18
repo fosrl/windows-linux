@@ -51,12 +51,16 @@ func (s *ClientSettings) ManagesUpstreamDNS() bool {
 // OrgConfig is the "orgs" section of pangolin.json: the settings of Config that
 // can be set per org, plus ExitNodeResourceID. An exit node only means something
 // within one org, so it has no global equivalent.
+//
+// MatchDomains is nil when the org uses the global list. An empty, non-nil list
+// is the org's own and matches every domain, even if the global list has
+// entries.
 type OrgConfig struct {
 	DNSOverride             *bool                `json:"dnsOverride,omitempty"`
 	DNSTunnel               *bool                `json:"dnsTunnel,omitempty"`
 	PrimaryDNS              *string              `json:"primaryDNS,omitempty"`
 	SecondaryDNS            *string              `json:"secondaryDNS,omitempty"`
-	MatchDomains            []olmdns.MatchDomain `json:"dnsMatchDomains,omitempty"`
+	MatchDomains            []olmdns.MatchDomain `json:"dnsMatchDomains,omitzero"`
 	MTU                     *int                 `json:"mtu,omitempty"`
 	PreferLocalRoutes       *bool                `json:"preferLocalRoutes,omitempty"`
 	ExitNodeTakesPrecedence *bool                `json:"exitNodeTakesPrecedence,omitempty"`
@@ -66,7 +70,9 @@ type OrgConfig struct {
 // HasOwnSettings reports whether the org has its own values for the settings
 // the user switches between the ones for all organizations and the org's own.
 // Its exit node, match domains and prefer-local-routes setting don't count:
-// they aren't part of those settings.
+// match domains are copied and removed with those settings, but a list of its
+// own (e.g. written into pangolin.json by hand) doesn't give the org its own
+// settings.
 func (o OrgConfig) HasOwnSettings() bool {
 	return o.DNSOverride != nil || o.DNSTunnel != nil || o.PrimaryDNS != nil ||
 		o.SecondaryDNS != nil || o.MTU != nil || o.ExitNodeTakesPrecedence != nil
@@ -75,7 +81,7 @@ func (o OrgConfig) HasOwnSettings() bool {
 // IsEmpty reports whether the org overrides nothing.
 func (o OrgConfig) IsEmpty() bool {
 	return o.DNSOverride == nil && o.DNSTunnel == nil && o.PrimaryDNS == nil &&
-		o.SecondaryDNS == nil && len(o.MatchDomains) == 0 && o.MTU == nil &&
+		o.SecondaryDNS == nil && o.MatchDomains == nil && o.MTU == nil &&
 		o.PreferLocalRoutes == nil && o.ExitNodeTakesPrecedence == nil &&
 		o.ExitNodeResourceID == nil
 }
@@ -94,7 +100,7 @@ func mergeOrgConfig(base, override OrgConfig) OrgConfig {
 	if override.SecondaryDNS != nil {
 		base.SecondaryDNS = override.SecondaryDNS
 	}
-	if len(override.MatchDomains) > 0 {
+	if override.MatchDomains != nil {
 		base.MatchDomains = override.MatchDomains
 	}
 	if override.MTU != nil {
@@ -153,7 +159,7 @@ func (cm *ConfigManager) EffectiveSettings(orgID string, server *ClientSettings)
 	if org.SecondaryDNS != nil {
 		settings.SecondaryDNS = *org.SecondaryDNS
 	}
-	if len(org.MatchDomains) > 0 {
+	if org.MatchDomains != nil {
 		settings.MatchDomains = org.MatchDomains
 	}
 	if org.MTU != nil {
@@ -294,13 +300,17 @@ func (cm *ConfigManager) GiveOrgOwnSettings(orgID string) bool {
 		}
 		org.ExitNodeTakesPrecedence = &value
 	}
+	if org.MatchDomains == nil {
+		org.MatchDomains = append([]olmdns.MatchDomain{}, cfg.MatchDomains...)
+	}
 	cfg.Orgs[orgID] = org
 	return cm.save(cfg)
 }
 
 // ResetOrgConfig removes the org's own settings, so it uses the ones for all
-// organizations again. Its exit node, match domains and prefer-local-routes
-// setting aren't part of them, so they're kept.
+// organizations again. Its match domains go too: they're edited on the same
+// tab. Its exit node and prefer-local-routes setting aren't part of them, so
+// they're kept.
 func (cm *ConfigManager) ResetOrgConfig(orgID string) bool {
 	cm.mu.Lock()
 	defer cm.mu.Unlock()
@@ -316,6 +326,7 @@ func (cm *ConfigManager) ResetOrgConfig(orgID string) bool {
 	org.SecondaryDNS = nil
 	org.MTU = nil
 	org.ExitNodeTakesPrecedence = nil
+	org.MatchDomains = nil
 	if org.IsEmpty() {
 		delete(cfg.Orgs, orgID)
 	} else {

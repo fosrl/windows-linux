@@ -4,14 +4,14 @@
 
 The same executable runs in different roles depending on its arguments.
 
-| Role | Windows (`Pangolin.exe`) | Linux (`pangolin-client`) |
-| --- | --- | --- |
-| Privileged manager | `/managerservice`, Windows service `PangolinManager`, LocalSystem | `--daemon`, systemd `pangolin-client.service` (or OpenRC), root |
-| Tunnel | `/tunnelservice <cfg>`, its own Windows service `PangolinTunnel$olm` | `--tunnel <cfg>`, child process of the daemon |
-| UI | `/ui <r> <w> <ev>`, started *by the service* in the user's session with inherited pipe handles | no args, started *by the user* (menu, autostart); attaches to the daemon's socket |
-| UI at login | service launches it at WTS logon if the setting is on | `--autostart` from `/etc/xdg/autostart`; exits unless open-at-login / connect-at-start |
-| Installer helper | `/installmanagerservice` (after UAC) | none (packages install the service) |
-| Toast click | COM activation (`ui.IsToastActivation`) | n/a |
+| Role               | Windows (`Pangolin.exe`)                                                                       | Linux (`pangolin-client`)                                                              |
+| ------------------ | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Privileged manager | `/managerservice`, Windows service `PangolinManager`, LocalSystem                              | `--daemon`, systemd `pangolin-client.service` (or OpenRC), root                        |
+| Tunnel             | `/tunnelservice <cfg>`, its own Windows service `PangolinTunnel$olm`                           | `--tunnel <cfg>`, child process of the daemon                                          |
+| UI                 | `/ui <r> <w> <ev>`, started _by the service_ in the user's session with inherited pipe handles | no args, started _by the user_ (menu, autostart); attaches to the daemon's socket      |
+| UI at login        | service launches it at WTS logon if the setting is on                                          | `--autostart` from `/etc/xdg/autostart`; exits unless open-at-login / connect-at-start |
+| Installer helper   | `/installmanagerservice` (after UAC)                                                           | none (packages install the service)                                                    |
+| Toast click        | COM activation (`ui.IsToastActivation`)                                                        | n/a                                                                                    |
 
 Entry points: `main.go` (shared `runUI`), `main_windows.go`, `main_linux.go`.
 
@@ -46,24 +46,24 @@ the same gob IPC protocol, so everything above the transport is shared.
 
 ## Package map
 
-| Package | Role | Per-OS files |
-| --- | --- | --- |
-| `main` | role dispatch, logging (`logger.go`, daily rotation, 3 days kept) | `main_windows.go`, `main_linux.go` |
-| `api` | Pangolin server HTTP client (session cookie, 401 → session expired) | – |
-| `auth` | login flow, accounts, OLM credential lifecycle, device posture IPC | – |
-| `config` | `pangolin.json` user + machine config, accounts, paths, server client-settings | `paths_*.go` |
-| `secrets` | UI-side `SecretManager`, talks to the manager over IPC | `migrate_*.go` (Windows Credential Manager migration; no-op on Linux) |
-| `managers` | the privileged side: IPC server/client, service/daemon, tunnel install, updates state, CLI install, CLI secrets, polkit | many `_windows`/`_linux` |
-| `managers/secretstore` | on-disk secrets per OS user + Pangolin user | `filestore_*.go`, `dpapi_windows.go` |
-| `tunnel` | tunnel config, `Manager` (UI side: connect, status polling over OLM API), `RunTunnelService` (tunnel side, wraps olm) | `run_*.go`, `olmsocket_*.go` |
-| `fingerprint` | device posture + platform fingerprint (cached, refreshed every 3h by the manager) | `fingerprint_*.go` |
-| `updater` | manifest check, signify verify, download, stage, install | `*_windows.go`, `*_linux.go` |
-| `ui` | Wails app, tray popup, windows, bound services, menu model | many; see below |
-| `ui/sni` | Linux StatusNotifierItem + dbusmenu over godbus | Linux only |
-| `version` | `Number` (ldflags), user agent `pangolin-<goos>-<ver>`, OS name | `os_*.go`, `official_windows.go` |
-| `elevate` | Windows UAC ShellExecute / "doas" as SYSTEM | Windows only |
-| `services` | `StartedAtBoot()` (boot jitter for update checks) | `boot_*.go` (Linux always false) |
-| `icons` | embedded `.ico` files (orange/gray etc.) | – |
+| Package                | Role                                                                                                                    | Per-OS files                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `main`                 | role dispatch, logging (`logger.go`, daily rotation, 3 days kept)                                                       | `main_windows.go`, `main_linux.go`                                    |
+| `api`                  | Pangolin server HTTP client (session cookie, 401 → session expired)                                                     | –                                                                     |
+| `auth`                 | login flow, accounts, OLM credential lifecycle, device posture IPC                                                      | –                                                                     |
+| `config`               | `pangolin.json` user + machine config, accounts, paths, server client-settings                                          | `paths_*.go`                                                          |
+| `secrets`              | UI-side `SecretManager`, talks to the manager over IPC                                                                  | `migrate_*.go` (Windows Credential Manager migration; no-op on Linux) |
+| `managers`             | the privileged side: IPC server/client, service/daemon, tunnel install, updates state, CLI install, CLI secrets, polkit | many `_windows`/`_linux`                                              |
+| `managers/secretstore` | on-disk secrets per OS user + Pangolin user                                                                             | `filestore_*.go`, `dpapi_windows.go`                                  |
+| `tunnel`               | tunnel config, `Manager` (UI side: connect, status polling over OLM API), `RunTunnelService` (tunnel side, wraps olm)   | `run_*.go`, `olmsocket_*.go`                                          |
+| `fingerprint`          | device posture + platform fingerprint (cached, refreshed every 3h by the manager)                                       | `fingerprint_*.go`                                                    |
+| `updater`              | manifest check, signify verify, download, stage, install                                                                | `*_windows.go`, `*_linux.go`                                          |
+| `ui`                   | Wails app, tray popup, windows, bound services, menu model                                                              | many; see below                                                       |
+| `ui/sni`               | Linux StatusNotifierItem + dbusmenu over godbus                                                                         | Linux only                                                            |
+| `version`              | `Number` (ldflags), user agent `pangolin-<goos>-<ver>`, OS name                                                         | `os_*.go`, `official_windows.go`                                      |
+| `elevate`              | Windows UAC ShellExecute / "doas" as SYSTEM                                                                             | Windows only                                                          |
+| `services`             | `StartedAtBoot()` (boot jitter for update checks)                                                                       | `boot_*.go` (Linux always false)                                      |
+| `icons`                | embedded `.ico` files (orange/gray etc.)                                                                                | –                                                                     |
 
 `ui/` per-OS split: `app_*.go` (Wails options, `beforeAppStart`), `tray_*.go`
 (icon + popup hooks), `dialogs_*.go` (message boxes: Win32 vs GTK cgo),
@@ -100,6 +100,7 @@ Linux UID string), `session` (Windows session ID or UID), and `elevatedToken`
 sudo/wheel/admin, else 0). `notifyAll(..., adminOnly)` skips non-admins.
 
 Side channels outside the gob IPC:
+
 - Windows named pipes: `\\.\pipe\pangolin-manager-ui-launch` (u32 session →
   0 launching / 1 already running / 2 no session), `...-ui-action` (session,
   action → 0/1), `...-cli-secrets` (CLI companion mode). All allow Everyone.
@@ -163,10 +164,10 @@ per-platform menu duplication is the one-item right-click "Quit Pangolin" menu
 
 `pangolin.json` exists at two levels with the same schema (`config.Config`):
 
-| | Windows | Linux |
-| --- | --- | --- |
-| Machine (`SystemConfig`, adds `logLevel`) | `%ProgramData%\Pangolin\pangolin.json` | `/etc/pangolin-client/pangolin.json` |
-| User | `%LOCALAPPDATA%\Pangolin\pangolin.json` | `~/.config/pangolin-client/pangolin.json` |
+|                                           | Windows                                 | Linux                                     |
+| ----------------------------------------- | --------------------------------------- | ----------------------------------------- |
+| Machine (`SystemConfig`, adds `logLevel`) | `%ProgramData%\Pangolin\pangolin.json`  | `/etc/pangolin-client/pangolin.json`      |
+| User                                      | `%LOCALAPPDATA%\Pangolin\pangolin.json` | `~/.config/pangolin-client/pangolin.json` |
 
 Merge: machine first, user overrides (`mergeConfig`). Some keys are machine-only
 in effect because they're read via `LoadSystemConfig()` directly:
@@ -203,15 +204,15 @@ safely with `O_NOFOLLOW`, regular file owned by that UID, 1 MiB cap
 
 ## Other paths
 
-| | Windows | Linux |
-| --- | --- | --- |
-| Logs (manager, tunnels) | `%ProgramData%\Pangolin\logs\pangolin.log` | `/var/log/pangolin-client/pangolin.log` |
-| Logs (UI) | same file | `~/.local/state/pangolin-client/logs/pangolin.log` |
-| Secrets | `%ProgramData%\Pangolin\Credentials\<SID>\<userId>.secrets.dpapi` (SYSTEM+Admins ACL, DPAPI) | `/var/lib/pangolin-client/credentials/<uid>/<userId>.secrets.json` (root-only) |
-| Staged update | `%ProgramData%\Pangolin\updates\pending.msi` + `pending.sig` | `/var/lib/pangolin-client/updates/pending.<ext>` + `pending.sig` |
-| Relaunch-after-update list | restart-ui flag file (updater) | `/var/lib/pangolin-client/restart-ui-after-update` (UIDs) |
-| Runtime | named pipes | `/run/pangolin-client/` (manager.sock, olm.sock, tunnels/) |
-| WebView data | `%LOCALAPPDATA%\Pangolin\WebView2` | WebKitGTK default |
+|                            | Windows                                                                                      | Linux                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Logs (manager, tunnels)    | `%ProgramData%\Pangolin\logs\pangolin.log`                                                   | `/var/log/pangolin-client/pangolin.log`                                        |
+| Logs (UI)                  | same file                                                                                    | `~/.local/state/pangolin-client/logs/pangolin.log`                             |
+| Secrets                    | `%ProgramData%\Pangolin\Credentials\<SID>\<userId>.secrets.dpapi` (SYSTEM+Admins ACL, DPAPI) | `/var/lib/pangolin-client/credentials/<uid>/<userId>.secrets.json` (root-only) |
+| Staged update              | `%ProgramData%\Pangolin\updates\pending.msi` + `pending.sig`                                 | `/var/lib/pangolin-client/updates/pending.<ext>` + `pending.sig`               |
+| Relaunch-after-update list | restart-ui flag file (updater)                                                               | `/var/lib/pangolin-client/restart-ui-after-update` (UIDs)                      |
+| Runtime                    | named pipes                                                                                  | `/run/pangolin-client/` (manager.sock, olm.sock, tunnels/)                     |
+| WebView data               | `%LOCALAPPDATA%\Pangolin\WebView2`                                                           | WebKitGTK default                                                              |
 
 The Logs tab shows the manager/daemon log on Linux (where tunnel problems show
 up), not the UI log.

@@ -59,6 +59,13 @@ func (SettingsService) Update(form Settings) SettingsResult {
 	return applySettings(form)
 }
 
+// SetMatchDomains saves the match domains editor. Like Update, the list goes to
+// the current org's own settings if it has them, otherwise to the ones for all
+// organizations.
+func (SettingsService) SetMatchDomains(entries []MatchDomainEntry) SettingsResult {
+	return applyMatchDomains(entries)
+}
+
 // UseOwnSettings gives the current org its own settings, starting as a copy of
 // the ones it uses now.
 func (SettingsService) UseOwnSettings() Settings { return useOwnOrgSettings() }

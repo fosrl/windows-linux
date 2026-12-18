@@ -55,7 +55,7 @@ registry like `IPCClientRegisterTunnelStateChange`, register in
    registered in `ui.Run`'s `application.NewService` list; `RunInstallingUpdate`
    has its own short list).
 2. `make bindings` (needs `wails3` v3.0.0: `go install
-   github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`, add `-tags gtk3` on
+github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`, add `-tags gtk3` on
    Linux). If `wails3` isn't installed, hand-editing generated models in the
    generator's exact format has been done, but regenerate when possible.
    Binding call IDs are hashes of the fully-qualified Go name: renaming the
