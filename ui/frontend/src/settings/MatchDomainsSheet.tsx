@@ -231,7 +231,6 @@ export function MatchDomainsSheet({
                                     row.id === rows[rows.length - 1].id
                                 }
                                 value={row.domain}
-                                placeholder="*.corp.internal"
                                 onChange={(e) =>
                                     update(row.id, { domain: e.target.value })
                                 }
