@@ -8,7 +8,10 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import {
+    Call as $Call,
+    CancellablePromise as $CancellablePromise
+} from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -33,6 +36,17 @@ export function ResetOrg(): $CancellablePromise<$models.Settings> {
 }
 
 /**
+ * SetMatchDomains saves the match domains editor. Like Update, the list goes to
+ * the current org's own settings if it has them, otherwise to the ones for all
+ * organizations.
+ */
+export function SetMatchDomains(
+    entries: $models.MatchDomainEntry[] | null
+): $CancellablePromise<$models.SettingsResult> {
+    return $Call.ByID(298489510, entries);
+}
+
+/**
  * SetSettingsActive is called when the Connection tab is selected or left, so
  * the server's settings are only polled while it is on screen.
  */
@@ -44,7 +58,9 @@ export function SetSettingsActive(active: boolean): $CancellablePromise<void> {
  * Update saves the form. Its tunnel settings go to the current org's own
  * settings if it has them, otherwise to the ones for all organizations.
  */
-export function Update(form: $models.Settings): $CancellablePromise<$models.SettingsResult> {
+export function Update(
+    form: $models.Settings
+): $CancellablePromise<$models.SettingsResult> {
     return $Call.ByID(320021941, form);
 }
 

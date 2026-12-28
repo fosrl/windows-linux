@@ -6,30 +6,30 @@ Branches: work happened on `linux` (later merged), then `dev` → PRs into
 `main`. The owner commits and pushes themselves after testing; Claude sessions
 leave changes staged or uncommitted unless asked.
 
-| Date | What | Commit(s) |
-| --- | --- | --- |
-| 2026-10-30 | Plan + step 1 spike: popup proven on KDE (real click), XFCE and GNOME 51 containers; XWayland chosen; GNOME extension decided | none (throwaway app) |
-| 2026-11-02 | Step 2: Wails beta.25 → v3.0.0, per-OS file split, `make build-linux` | `ae81859` Basic linux |
-| 2026-11-02 | Step 3: root daemon, socket + SCM_RIGHTS, tunnels as children, root-only secrets, posture port, `--autostart` | `3ffa945` Add linux service |
-| 2026-11-02 | Step 4: own SNI tray, scaling, focus, dark mode, GNOME extension, OS-aware wording | `9868111` Cross platform ui |
-| 2026-11-02 | Step 5: nfpm deb/rpm/Arch, Linux updater, manifest, CI, AUR template | `f9e09c7` Packaging done |
-| 2026-11-02 | Windows silent updates landed on main | `d1d82ba` |
-| 2026-11-02 | CLI companion mode on Linux (both repos) | `70d197c` |
-| 2026-11-04 | Owner set up a GNOME 51 VM; extension needs logout + enable | – |
-| 2026-11-05 | Service auto-start on all formats + `.removed` reinstall fix | `a3bc3e9` Start after install |
-| 2026-11-05 | Linux CLI install (download + polkit for non-admins) | `762f206` Fix cli install |
-| 2026-11-05 | Arch release package updates in app; AUR → notify-only `aur` marker | `f9e0d8f` |
-| 2026-11-05 | Repo renamed `fosrl/windows` → `fosrl/windows-linux`; import paths and bindings regenerated | `245c782` |
-| 2026-11-05 | Manifest URL rewrite script (dry-run only, never uploaded, not committed) | – |
-| 2026-11-06 | Merged main into linux; silent auto-download/install ported to Linux; E2E on 3 distros | `5829e82` |
-| 2026-11-06 | Version from tag via ldflags (`set-version.sh` removed); separate `windows-`/`linux-` tags and workflows | `f7f42b2`, `4af7684` |
-| 2026-11-06 | Fingerprint compared with CLI; `product_uuid` added to Linux hash in the working tree | **not committed; absent from code** |
-| 2026-11-06 | `get-linux.sh` install script | `92c1604` |
-| 2026-11-09 | tar.gz + install.sh + OpenRC; get-linux.sh tar fallback + doas; init-aware daemon warning; docs `linux.mdx` updated (landing-page tarball changes not kept) | `bdf2e3d`, `b050af7`, `07bed46` |
-| 2026-11-09 | Issue #83: stale Wails monitor cache fixed (live GDK monitors) | `d1d1367` |
-| 2026-11-09 | Issue #83: Plasma mixed-scale click conversion (Wayland client) | `e80514c` |
-| 2026-11-09 | Issue #84 filed: native Wayland support | – |
-| 2026-11-09 | get-linux.sh reads version + sha256 from `api.fossorial.io/api/v1/versions/linux` | `f147784` |
+| Date       | What                                                                                                                                                        | Commit(s)                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| 2026-10-30 | Plan + step 1 spike: popup proven on KDE (real click), XFCE and GNOME 51 containers; XWayland chosen; GNOME extension decided                               | none (throwaway app)                |
+| 2026-11-02 | Step 2: Wails beta.25 → v3.0.0, per-OS file split, `make build-linux`                                                                                       | `ae81859` Basic linux               |
+| 2026-11-02 | Step 3: root daemon, socket + SCM_RIGHTS, tunnels as children, root-only secrets, posture port, `--autostart`                                               | `3ffa945` Add linux service         |
+| 2026-11-02 | Step 4: own SNI tray, scaling, focus, dark mode, GNOME extension, OS-aware wording                                                                          | `9868111` Cross platform ui         |
+| 2026-11-02 | Step 5: nfpm deb/rpm/Arch, Linux updater, manifest, CI, AUR template                                                                                        | `f9e09c7` Packaging done            |
+| 2026-11-02 | Windows silent updates landed on main                                                                                                                       | `d1d82ba`                           |
+| 2026-11-02 | CLI companion mode on Linux (both repos)                                                                                                                    | `70d197c`                           |
+| 2026-11-04 | Owner set up a GNOME 51 VM; extension needs logout + enable                                                                                                 | –                                   |
+| 2026-11-05 | Service auto-start on all formats + `.removed` reinstall fix                                                                                                | `a3bc3e9` Start after install       |
+| 2026-11-05 | Linux CLI install (download + polkit for non-admins)                                                                                                        | `762f206` Fix cli install           |
+| 2026-11-05 | Arch release package updates in app; AUR → notify-only `aur` marker                                                                                         | `f9e0d8f`                           |
+| 2026-11-05 | Repo renamed `fosrl/windows` → `fosrl/windows-linux`; import paths and bindings regenerated                                                                 | `245c782`                           |
+| 2026-11-05 | Manifest URL rewrite script (dry-run only, never uploaded, not committed)                                                                                   | –                                   |
+| 2026-11-06 | Merged main into linux; silent auto-download/install ported to Linux; E2E on 3 distros                                                                      | `5829e82`                           |
+| 2026-11-06 | Version from tag via ldflags (`set-version.sh` removed); separate `windows-`/`linux-` tags and workflows                                                    | `f7f42b2`, `4af7684`                |
+| 2026-11-06 | Fingerprint compared with CLI; `product_uuid` added to Linux hash in the working tree                                                                       | **not committed; absent from code** |
+| 2026-11-06 | `get-linux.sh` install script                                                                                                                               | `92c1604`                           |
+| 2026-11-09 | tar.gz + install.sh + OpenRC; get-linux.sh tar fallback + doas; init-aware daemon warning; docs `linux.mdx` updated (landing-page tarball changes not kept) | `bdf2e3d`, `b050af7`, `07bed46`     |
+| 2026-11-09 | Issue #83: stale Wails monitor cache fixed (live GDK monitors)                                                                                              | `d1d1367`                           |
+| 2026-11-09 | Issue #83: Plasma mixed-scale click conversion (Wayland client)                                                                                             | `e80514c`                           |
+| 2026-11-09 | Issue #84 filed: native Wayland support                                                                                                                     | –                                   |
+| 2026-11-09 | get-linux.sh reads version + sha256 from `api.fossorial.io/api/v1/versions/linux`                                                                           | `f147784`                           |
 
 ## Owner decisions (with reasons)
 

@@ -8,7 +8,10 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import {
+    Call as $Call,
+    CancellablePromise as $CancellablePromise
+} from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -17,7 +20,10 @@ import * as $models from "./models.js";
 /**
  * List loads one page of the current org's private resources matching query.
  */
-export function List(query: string, page: number): $CancellablePromise<$models.ResourcesPage> {
+export function List(
+    query: string,
+    page: number
+): $CancellablePromise<$models.ResourcesPage> {
     return $Call.ByID(537901376, query, page);
 }
 

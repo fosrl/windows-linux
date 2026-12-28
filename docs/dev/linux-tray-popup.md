@@ -11,6 +11,7 @@ the same `MenuState` tree (never built).
 ## Why XWayland (`GDK_BACKEND=x11`)
 
 Spike on KDE Plasma Wayland at 1.5x, Wails v3.0.0, 2026-10-30:
+
 - Native Wayland: KWin ignores client window positioning and centres the
   popup; keep-above doesn't stick; KWin also adds a title bar to the frameless window.
 - XWayland: exact placement, keep-above works, skip-taskbar works, focus-loss
@@ -31,6 +32,7 @@ Wails v3.0.0's Linux tray was unusable for us: click coordinates private,
 `setTooltip` stub, `openMenu` stub, `bounds()` empty, PNG-only icons (repo ships
 `.ico`), no signal for a missing tray host. So `ui/sni` implements
 `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` with godbus:
+
 - `Activate(x, y)` reports the click → popup opens there.
 - Tooltip, icon (ICO frames ≤64px converted to ARGB pixmaps), right-click menu
   with one item "Quit Pangolin".
@@ -44,6 +46,7 @@ Wails' tray isn't used on Linux. Wails also has no `WindowHide` event on Linux;
 ## Coordinate units (read this before touching placement)
 
 Three unit systems (comment at top of `ui/tray_linux.go`):
+
 - **X pixels**: what the X server (XWayland) uses. SNI hosts report clicks in
   X pixels (except Plasma with mixed scales, below).
 - **GTK units** = X pixels / `gtkScale()` (GTK's integer `GDK_SCALE`, usually 1).
@@ -79,7 +82,7 @@ old assumption (WebKit doesn't scale) is used.
 
 1. Click arrives: SNI `Activate(x,y)` → `sniClickToX` (Plasma fix) → divide by
    gtkScale → `setTrayClick` (GTK units). GNOME extension `Activate(x, y,
-   stageW, stageH)` → scaled by root window size / stage size → `setTrayClick`.
+stageW, stageH)` → scaled by root window size / stage size → `setTrayClick`.
 2. `toggleTrayPopup` → `trayClickPoint()` converts to CSS px (falls back to the
    pointer position, then bottom-right of the primary work area).
 3. `trayWorkArea(cursor)` picks the monitor containing the click from
@@ -130,6 +133,7 @@ scale). They only agree when the panel's screen has the max scale.
 
 Reproduced on the owner's laptop (eDP-1 at 1.5 + DP-1 at 1.25, panel on DP-1):
 Plasma sent `5511,2111`, correct X was `7233,2533`. Fix:
+
 - `ui/wayland_linux.go`: a tiny pure-Go Wayland client (no new deps) that reads
   `wl_output`/xdg-output logical position, size and exact scale of each output.
 - `ui/plasmaclick_linux.go` `plasmaClickToX`: undo Plasma's per-screen
@@ -162,6 +166,7 @@ extension.
 
 `packaging/linux/gnome-shell-extension/pangolin@pangolin.net/` (GNOME 45–51,
 ES modules):
+
 - Owns `net.pangolin.Client.ShellExtension` on the session bus; the app sees
   that name and makes its SNI passive.
 - Watches `net.pangolin.Client`; the button only exists while the app runs.
@@ -194,11 +199,11 @@ mixed-scale monitors on GNOME.
 
 ## Per-desktop status
 
-| | Tray | Popup placement | Tested how |
-| --- | --- | --- | --- |
-| KDE Plasma Wayland | SNI (built in) | XWayland; Plasma mixed-scale fix | Owner's laptop, real clicks, single + mixed scale |
-| XFCE (X11) | SNI via panel Status Tray plugin | direct X11 | Container with real X11 clicks; owner's Arch XFCE install |
-| GNOME Wayland | our extension (AppIndicator fallback = double-click) | XWayland; stage→root scaling | Containers 1x/2x, owner's VM |
+|                    | Tray                                                 | Popup placement                  | Tested how                                                |
+| ------------------ | ---------------------------------------------------- | -------------------------------- | --------------------------------------------------------- |
+| KDE Plasma Wayland | SNI (built in)                                       | XWayland; Plasma mixed-scale fix | Owner's laptop, real clicks, single + mixed scale         |
+| XFCE (X11)         | SNI via panel Status Tray plugin                     | direct X11                       | Container with real X11 clicks; owner's Arch XFCE install |
+| GNOME Wayland      | our extension (AppIndicator fallback = double-click) | XWayland; stage→root scaling     | Containers 1x/2x, owner's VM                              |
 
 Dark mode: follows the xdg-desktop-portal `org.freedesktop.appearance color-scheme` and switches
 live (`ui/darkmode_linux.go` `watchColorScheme`, `setPreferDark`), including on

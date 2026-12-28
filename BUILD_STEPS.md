@@ -7,24 +7,24 @@ These scripts help you build and prepare update manifests for production release
 Install the required tools:
 
 - **signify**: For Ed25519 key generation and signing
-  - macOS: `brew install signify-osx`
-  - Linux: Install from your distribution's package manager
-  - Windows: Use WSL or download from OpenBSD
+    - macOS: `brew install signify-osx`
+    - Linux: Install from your distribution's package manager
+    - Windows: Use WSL or download from OpenBSD
 
 - **b2sum**: For BLAKE2b hash generation
-  - macOS: `brew install coreutils` (provides `b2sum`)
-  - Linux: Usually pre-installed
-  - Windows: Use WSL or download from a coreutils package
+    - macOS: `brew install coreutils` (provides `b2sum`)
+    - Linux: Usually pre-installed
+    - Windows: Use WSL or download from a coreutils package
 
 - **Node.js 20+ and npm**: For building the webview UI in `ui/frontend`
-  - The UI is a Vite + React + TypeScript app rendered with [Wails v3](https://v3.wails.io/). `make build-windows` builds it and embeds it into the exe.
+    - The UI is a Vite + React + TypeScript app rendered with [Wails v3](https://v3.wails.io/). `make build-windows` builds it and embeds it into the exe.
 
 - **wails3 CLI** (only to regenerate the TypeScript bindings after changing a bound Go service in `ui/`)
-  - `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`, then `make bindings`. On Linux, install it with `-tags gtk3` unless you have WebKitGTK 6.0.
+    - `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`, then `make bindings`. On Linux, install it with `-tags gtk3` unless you have WebKitGTK 6.0.
 
 - **WiX Toolset**: For building MSI installers (Windows only)
-  - Download from: https://github.com/wixtoolset/wix/releases/
-  - The MSI build uses `WixToolset.Util.wixext` for upgrade migration custom actions (included with WiX v4)
+    - Download from: https://github.com/wixtoolset/wix/releases/
+    - The MSI build uses `WixToolset.Util.wixext` for upgrade migration custom actions (included with WiX v4)
 
 ## Initial Setup
 
@@ -123,10 +123,10 @@ This creates `build/latest.sig` (the signed manifest).
 Upload the following files to your update server:
 
 1. **`build/latest.sig`** → Upload to path specified in `updater/constants.go` (`latestVersionPath`)
-   - Example: `/windows-client/latest.sig`
+    - Example: `/windows-client/latest.sig`
 
 2. **MSI files** → Upload to path specified in `updater/constants.go` (`msiPath`)
-   - Example: `/windows-client/pangolin-amd64-1.0.1.msi`
+    - Example: `/windows-client/pangolin-amd64-1.0.1.msi`
 
 ## Linux Release Workflow
 

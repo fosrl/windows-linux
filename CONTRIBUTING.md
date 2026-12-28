@@ -1,6 +1,6 @@
 ## Contributing
 
-Contributions are welcome! 
+Contributions are welcome!
 
 Please see the contribution and local development guide on the docs page before getting started:
 

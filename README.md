@@ -1,6 +1,6 @@
 # [Pangolin](https://pangolin.net) Client for Windows and Linux
 
-This is the official Pangolin client with GUI for Windows and Linux devices. 
+This is the official Pangolin client with GUI for Windows and Linux devices.
 
 This client can be used with both:
 

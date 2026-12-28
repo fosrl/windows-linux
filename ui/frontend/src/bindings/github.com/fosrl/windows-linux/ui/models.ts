@@ -5,50 +5,50 @@
  * AccountRow is one account in Settings > Accounts.
  */
 export interface AccountRow {
-    "userId": string;
-    "displayName": string;
+    userId: string;
+    displayName: string;
 
     /**
      * Host is the server's host name.
      */
-    "host": string;
-    "hostname": string;
-    "subtitle": string;
-    "active": boolean;
+    host: string;
+    hostname: string;
+    subtitle: string;
+    active: boolean;
 
     /**
      * Locked accounts must log in again: the session expired or no token is stored.
      */
-    "locked": boolean;
+    locked: boolean;
 }
 
 /**
  * AccountsView is everything the Accounts tab renders.
  */
 export interface AccountsView {
-    "accounts": AccountRow[] | null;
+    accounts: AccountRow[] | null;
 
     /**
      * BusyUserID is the account being switched to or removed.
      */
-    "busyUserId": string;
-    "tunnelStarting": boolean;
+    busyUserId: string;
+    tunnelStarting: boolean;
 }
 
 /**
  * AppInfo is static information shown in the About tab.
  */
 export interface AppInfo {
-    "version": string;
-    "year": number;
+    version: string;
+    year: number;
 }
 
 /**
  * CLIInfo is what the CLI install window shows.
  */
 export interface CLIInfo {
-    "phase": string;
-    "error": string;
+    phase: string;
+    error: string;
 }
 
 /**
@@ -56,10 +56,10 @@ export interface CLIInfo {
  * line read, so the frontend can drop appends it already has.
  */
 export interface LogEntry {
-    "seq": number;
-    "stamp": string;
-    "level": string;
-    "line": string;
+    seq: number;
+    stamp: string;
+    level: string;
+    line: string;
 }
 
 /**
@@ -69,12 +69,12 @@ export interface LoginRequest {
     /**
      * ID tells requests apart, so each one opens a fresh sheet.
      */
-    "id": number;
+    id: number;
 
     /**
      * Hostname is the server of an account to log in to again, or "" to add one.
      */
-    "hostname": string;
+    hostname: string;
 }
 
 /**
@@ -84,96 +84,117 @@ export interface LoginView {
     /**
      * Session identifies the sheet's session, for Close.
      */
-    "session": number;
-    "step": string;
+    session: number;
+    step: string;
 
     /**
      * Host is the server's host name, for "Contacting …" and the code prompt.
      */
-    "host": string;
-    "code": string;
+    host: string;
+    code: string;
 
     /**
      * Email is shown once logged in.
      */
-    "email": string;
+    email: string;
 
     /**
      * Error is shown on the server step after a failed login.
      */
-    "error": string;
+    error: string;
 
     /**
      * Renewing is true when logging in again to an existing account.
      */
-    "renewing": boolean;
+    renewing: boolean;
 
     /**
      * FixedHost hides the server choice and Back: renewing, or a server set by
      * the administrator.
      */
-    "fixedHost": boolean;
+    fixedHost: boolean;
 
     /**
      * SelfHosted and ServerURL preset the server step.
      */
-    "selfHosted": boolean;
-    "serverUrl": string;
+    selfHosted: boolean;
+    serverUrl: string;
 }
 
 /**
  * LogsSnapshot replaces everything shown in the Logs tab.
  */
 export interface LogsSnapshot {
-    "entries": LogEntry[] | null;
+    entries: LogEntry[] | null;
+}
+
+/**
+ * MatchDomainEntry is one row of the match domains editor on the Connection
+ * tab. It mirrors olm's dns.MatchDomain, which writes plain entries as bare
+ * strings, so the frontend always gets objects instead.
+ */
+export interface MatchDomainEntry {
+    domain: string;
+
+    /**
+     * Servers are the DNS servers for the domain, as IP addresses with an
+     * optional port. Empty uses the upstream DNS servers.
+     */
+    servers: string[] | null;
+
+    /**
+     * Tunnel is nil to follow the DNS Over Tunnel setting, true to send the
+     * queries through the tunnel and false to send them over the local network.
+     */
+    tunnel: boolean | null;
 }
 
 /**
  * MenuItem is one row of the tray popup. Only visible items are included.
  */
 export interface MenuItem {
-    "id": string;
-    "kind": string;
-    "label": string;
-    "enabled": boolean;
-    "checked": boolean;
+    id: string;
+    kind: string;
+    label: string;
+    enabled: boolean;
+    checked: boolean;
 
     /**
      * Checkable reserves the leading check column, so checked and unchecked rows line up.
      */
-    "checkable": boolean;
+    checkable: boolean;
 
     /**
      * Loading shows a small spinner: in the check column of a checkable row,
      * otherwise trailing the label.
      */
-    "loading": boolean;
+    loading: boolean;
 
     /**
      * Dot is a status dot color shown before the label.
      */
-    "dot": string;
+    dot: string;
 
     /**
      * Icon is shown before a label's text.
      */
-    "icon": string;
+    icon: string;
 
     /**
      * Inset indents a header to line up with the text of checkable rows.
      */
-    "inset": boolean;
+    inset: boolean;
 
     /**
      * Value is the right-hand text of a detail row.
      */
-    "value": string;
-    "items"?: MenuItem[] | null;
+    value: string;
+    items?: MenuItem[] | null;
 
     /**
      * Resources configures a MenuKindResources row.
      */
-    "resources"?: MenuResources | null;
+    resources?: MenuResources | null;
 }
 
 /**
@@ -183,87 +204,87 @@ export interface MenuResources {
     /**
      * Scope changes with the org, user or server; the section then starts over.
      */
-    "scope": string;
-    "collapsed": boolean;
+    scope: string;
+    collapsed: boolean;
 
     /**
      * ActiveExitNodeID is the exit node in use (0 for none), so an exit node
      * resource can show whether it's the one.
      */
-    "activeExitNodeId": number;
+    activeExitNodeId: number;
 
     /**
      * ExitNodeChangeable is false while the exit node can't be changed: the
      * server locks it, or the tunnel or account is switching.
      */
-    "exitNodeChangeable": boolean;
+    exitNodeChangeable: boolean;
 }
 
 /**
  * MenuState is the full tray popup contents.
  */
 export interface MenuState {
-    "items": MenuItem[] | null;
+    items: MenuItem[] | null;
 
     /**
      * Loading replaces the whole panel with a spinner, as the macOS menu does
      * while starting up and while switching accounts or organizations.
      */
-    "loading": boolean;
+    loading: boolean;
 }
 
 /**
  * OnboardingState is what the setup window needs to pick and render its pages.
  */
 export interface OnboardingState {
-    "seenWelcome": boolean;
-    "acknowledgedPrivacy": boolean;
-    "hasAccounts": boolean;
+    seenWelcome: boolean;
+    acknowledgedPrivacy: boolean;
+    hasAccounts: boolean;
 
     /**
      * Opened is bumped each time the window is shown, so it starts over at the
      * first unfinished page.
      */
-    "opened": number;
+    opened: number;
 }
 
 /**
  * ResourceRow is a private resource as the tray popup shows it.
  */
 export interface ResourceRow {
-    "key": string;
-    "name": string;
-    "mode": string;
-    "modeLabel": string;
+    key: string;
+    name: string;
+    mode: string;
+    modeLabel: string;
 
     /**
      * Address is what to show for how to reach it, or "" when there's none.
      */
-    "address": string;
-    "labels": string[] | null;
+    address: string;
+    labels: string[] | null;
 
     /**
      * Sites are the first few, online first; SiteCount and OnlineSiteCount count all.
      */
-    "sites": ResourceSite[] | null;
-    "siteCount": number;
-    "onlineSiteCount": number;
-    "canOpen": boolean;
-    "canCopyAddress": boolean;
-    "canCopySsh": boolean;
+    sites: ResourceSite[] | null;
+    siteCount: number;
+    onlineSiteCount: number;
+    canOpen: boolean;
+    canCopyAddress: boolean;
+    canCopySsh: boolean;
 
     /**
      * ExitNodeID is the site resource ID when this is an exit node, else 0.
      */
-    "exitNodeId": number;
+    exitNodeId: number;
 }
 
 /**
  * ResourceSite is a site serving a resource, as its details list it.
  */
 export interface ResourceSite {
-    "name": string;
-    "online": boolean;
+    name: string;
+    online: boolean;
 }
 
 /**
@@ -274,19 +295,19 @@ export interface ResourcesPage {
      * Scope is the org, user and server the page belongs to. The popup drops
      * pages for a scope other than the menu's.
      */
-    "scope": string;
-    "items": ResourceRow[] | null;
+    scope: string;
+    items: ResourceRow[] | null;
 
     /**
      * NextPage is the page to ask for to continue, when HasMore.
      */
-    "nextPage": number;
-    "hasMore": boolean;
+    nextPage: number;
+    hasMore: boolean;
 
     /**
      * Error is set when the load failed for a reason worth showing.
      */
-    "error": string;
+    error: string;
 }
 
 /**
@@ -295,66 +316,73 @@ export interface ResourcesPage {
  * values for all organizations.
  */
 export interface Settings {
-    "openAtLogin": boolean;
-    "autoConnect": boolean;
-    "dnsOverride": boolean;
-    "dnsTunnel": boolean;
-    "primaryDns": string;
-    "secondaryDns": string;
-    "mtu": string;
-    "exitNodeTakesPrecedence": boolean;
+    openAtLogin: boolean;
+    autoConnect: boolean;
+    dnsOverride: boolean;
+    dnsTunnel: boolean;
+    primaryDns: string;
+    secondaryDns: string;
+    mtu: string;
+    exitNodeTakesPrecedence: boolean;
+
+    /**
+     * MatchDomains are the domains the DNS proxy resolves, each with optional
+     * DNS servers of its own. Empty matches every domain. They're saved with
+     * SettingsService.SetMatchDomains, not Update.
+     */
+    matchDomains: MatchDomainEntry[] | null;
 
     /**
      * AutoDownloadUpdates downloads updates silently and installs them the next
      * time Pangolin quits or starts. It is an application setting, so always global.
      */
-    "autoDownloadUpdates": boolean;
+    autoDownloadUpdates: boolean;
 
     /**
      * AutoDownloadUpdatesUnavailable explains why this copy can't install updates
      * itself (Linux AUR and hand-installed builds); empty when it can.
      */
-    "autoDownloadUpdatesUnavailable": string;
+    autoDownloadUpdatesUnavailable: string;
 
     /**
      * ShowResources lists the private resources the user can reach in the tray
      * popup. An application setting, so always global.
      */
-    "showResources": boolean;
+    showResources: boolean;
 
     /**
      * Disabled is set when an administrator has turned off user settings.
      */
-    "disabled": boolean;
+    disabled: boolean;
 
     /**
      * OrgName is the current org, empty if there is none.
      */
-    "orgName": string;
+    orgName: string;
 
     /**
      * OrgMode is set when the current org has its own settings, so tunnel changes
      * are saved only for it.
      */
-    "orgMode": boolean;
+    orgMode: boolean;
 
     /**
      * Managed lists the fields above that the org's server sets, by JSON name.
      */
-    "managed": string[] | null;
+    managed: string[] | null;
 }
 
 /**
  * SettingsOpened is sent to the settings window each time it is shown.
  */
 export interface SettingsOpened {
-    "tab": number;
-    "settings": Settings;
+    tab: number;
+    settings: Settings;
 
     /**
      * Login, when set, opens the add-account sheet on the Accounts tab.
      */
-    "login": LoginRequest | null;
+    login: LoginRequest | null;
 }
 
 /**
@@ -363,54 +391,54 @@ export interface SettingsOpened {
  * ("mtu", "primaryDns" or "secondaryDns") so the sheet can show Error inline.
  */
 export interface SettingsResult {
-    "settings": Settings;
-    "field": string;
-    "error": string;
+    settings: Settings;
+    field: string;
+    error: string;
 }
 
 /**
  * StatusSite is one row of the Sites list in the Status tab.
  */
 export interface StatusSite {
-    "id": number;
-    "name": string;
-    "endpoint": string;
-    "status": string;
-    "color": string;
+    id: number;
+    name: string;
+    endpoint: string;
+    status: string;
+    color: string;
 
     /**
      * Connection is "Local", "Relay" or "Direct"; empty for the Pangolin Server row.
      */
-    "connection": string;
+    connection: string;
 
     /**
      * LastSeen is an RFC 3339 time, or empty when unknown.
      */
-    "lastSeen": string;
+    lastSeen: string;
 
     /**
      * Gateway is true when the site is one of those currently used as the exit
      * node (gateway) that all traffic is routed through.
      */
-    "gateway": boolean;
+    gateway: boolean;
 }
 
 /**
  * StatusView is everything the Status tab renders.
  */
 export interface StatusView {
-    "stateText": string;
-    "color": string;
-    "version": string;
-    "agent": string;
-    "orgId": string;
+    stateText: string;
+    color: string;
+    version: string;
+    agent: string;
+    orgId: string;
 
     /**
      * Gateway summarizes the exit node: "Off", or "Active (<exit node name>)".
      */
-    "gateway": string;
-    "sites": StatusSite[] | null;
-    "json": string;
+    gateway: string;
+    sites: StatusSite[] | null;
+    json: string;
 }
 
 /**
@@ -421,32 +449,32 @@ export interface TrayLayout {
     /**
      * "left" or "right"
      */
-    "submenuSide": string;
+    submenuSide: string;
 
     /**
      * "top" or "bottom"
      */
-    "anchor": string;
-    "panelWidth": number;
-    "padding": number;
+    anchor: string;
+    panelWidth: number;
+    padding: number;
 }
 
 /**
  * UpdateInfo is what the update window shows.
  */
 export interface UpdateInfo {
-    "phase": string;
-    "version": string;
-    "currentVersion": string;
-    "activity": string;
-    "error": string;
-    "bytesDownloaded": number;
-    "bytesTotal": number;
+    phase: string;
+    version: string;
+    currentVersion: string;
+    activity: string;
+    error: string;
+    bytesDownloaded: number;
+    bytesTotal: number;
 
     /**
      * Manual, when set, says how to update instead of installing in the app
      * (Linux AUR and hand-installed builds), with ManualCommand to copy.
      */
-    "manual": string;
-    "manualCommand": string;
+    manual: string;
+    manualCommand: string;
 }

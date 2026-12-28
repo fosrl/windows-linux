@@ -2,13 +2,13 @@
 
 ## Formats
 
-| Format | Built by | Distros | Updates |
-| --- | --- | --- | --- |
-| `.deb` | nfpm | Ubuntu 22.04+, Debian 12+ | in-app (apt-get) |
-| `.rpm` | nfpm | Fedora, openSUSE Tumbleweed | in-app (dnf / zypper / yum / rpm) |
-| `.pkg.tar.zst` | nfpm (`archlinux` packager) | Arch (`sudo pacman -U <file>`) | in-app (pacman -U) |
-| AUR `pangolin-client-bin` | `.github/workflows/aur.yml` from `packaging/linux/aur/PKGBUILD.in` | Arch via yay/paru | notify only (`aur` marker) |
-| `.tar.gz` + `install.sh` | `make package-linux-tarball` | Gentoo, Void, Alpine (glibc compat), Slackware, … | notify only (no marker) |
+| Format                    | Built by                                                           | Distros                                           | Updates                           |
+| ------------------------- | ------------------------------------------------------------------ | ------------------------------------------------- | --------------------------------- |
+| `.deb`                    | nfpm                                                               | Ubuntu 22.04+, Debian 12+                         | in-app (apt-get)                  |
+| `.rpm`                    | nfpm                                                               | Fedora, openSUSE Tumbleweed                       | in-app (dnf / zypper / yum / rpm) |
+| `.pkg.tar.zst`            | nfpm (`archlinux` packager)                                        | Arch (`sudo pacman -U <file>`)                    | in-app (pacman -U)                |
+| AUR `pangolin-client-bin` | `.github/workflows/aur.yml` from `packaging/linux/aur/PKGBUILD.in` | Arch via yay/paru                                 | notify only (`aur` marker)        |
+| `.tar.gz` + `install.sh`  | `make package-linux-tarball`                                       | Gentoo, Void, Alpine (glibc compat), Slackware, … | notify only (no marker)           |
 
 Names: `pangolin-client-<goarch>-<version>.<ext>` (goarch `amd64`/`arm64`).
 The updater relies on this pattern.
@@ -26,6 +26,7 @@ three times. Env: `VERSION`, `GOARCH`, `BINARY`. The binary entry needs
 `expand: true` for `${BINARY}` to expand.
 
 Dependencies:
+
 - deb: `libgtk-3-0t64 | libgtk-3-0`, `libwebkit2gtk-4.1-0`
 - rpm: `(gtk3 or libgtk-3-0)`, `(webkit2gtk4.1 or libwebkit2gtk-4_1-0)` (Fedora or openSUSE names)
 - arch: `gtk3`, `webkit2gtk-4.1`
@@ -33,16 +34,16 @@ Dependencies:
 
 Contents (same layout in every format and in the tar.gz):
 
-| Source | Installed to |
-| --- | --- |
-| binary | `/usr/bin/pangolin-client` |
-| `pangolin-client.service` | `/usr/lib/systemd/system/` |
-| `pangolin-client.desktop` | `/usr/share/applications/` |
-| `pangolin-client-autostart.desktop` | `/etc/xdg/autostart/` (config, noreplace) |
-| `net.pangolin.client.policy` | `/usr/share/polkit-1/actions/` |
-| `pangolin-client.png` | `/usr/share/icons/hicolor/256x256/apps/` |
+| Source                                          | Installed to                                               |
+| ----------------------------------------------- | ---------------------------------------------------------- |
+| binary                                          | `/usr/bin/pangolin-client`                                 |
+| `pangolin-client.service`                       | `/usr/lib/systemd/system/`                                 |
+| `pangolin-client.desktop`                       | `/usr/share/applications/`                                 |
+| `pangolin-client-autostart.desktop`             | `/etc/xdg/autostart/` (config, noreplace)                  |
+| `net.pangolin.client.policy`                    | `/usr/share/polkit-1/actions/`                             |
+| `pangolin-client.png`                           | `/usr/share/icons/hicolor/256x256/apps/`                   |
 | GNOME extension `metadata.json`, `extension.js` | `/usr/share/gnome-shell/extensions/pangolin@pangolin.net/` |
-| `package-format/{deb,rpm,archlinux}` | `/usr/share/pangolin-client/package-format` (per packager) |
+| `package-format/{deb,rpm,archlinux}`            | `/usr/share/pangolin-client/package-format` (per packager) |
 
 Maintainer field `Fossorial, Inc. <support@pangolin.net>` was a guess in
 2026-11-02; nobody has confirmed the address.
@@ -58,12 +59,12 @@ Maintainer field `Fossorial, Inc. <support@pangolin.net>` was a guess in
 
 All scripts exit early without systemd (`/run/systemd/system` missing).
 
-| Script | deb args | rpm args | Arch | Action |
-| --- | --- | --- | --- | --- |
-| `postinstall.sh` | `configure <old ver or empty>` | `1` install / `≥2` upgrade | `post_install <ver>` | new install → `systemctl enable --now`; upgrade → `try-restart` |
-| `preremove.sh` | `remove` / `upgrade` / `failed-upgrade` | `0` remove / `1` upgrade | `pre_remove` | real removal only → `disable --now` + touch `/var/lib/pangolin-client/.removed` (systemd hosts), then `pangolin-client --uninstall-cleanup` |
-| `postremove.sh` | `purge` etc. | | | daemon-reload; deb purge removes `/var/lib`, `/var/log`, `/etc` dirs |
-| `postupgrade-arch.sh` | | | `post_upgrade` | daemon-reload + try-restart |
+| Script                | deb args                                | rpm args                   | Arch                 | Action                                                                                                                                      |
+| --------------------- | --------------------------------------- | -------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `postinstall.sh`      | `configure <old ver or empty>`          | `1` install / `≥2` upgrade | `post_install <ver>` | new install → `systemctl enable --now`; upgrade → `try-restart`                                                                             |
+| `preremove.sh`        | `remove` / `upgrade` / `failed-upgrade` | `0` remove / `1` upgrade   | `pre_remove`         | real removal only → `disable --now` + touch `/var/lib/pangolin-client/.removed` (systemd hosts), then `pangolin-client --uninstall-cleanup` |
+| `postremove.sh`       | `purge` etc.                            |                            |                      | daemon-reload; deb purge removes `/var/lib`, `/var/log`, `/etc` dirs                                                                        |
+| `postupgrade-arch.sh` |                                         |                            | `post_upgrade`       | daemon-reload + try-restart                                                                                                                 |
 
 **The `.removed` marker** (added 2026-11-05): `apt remove` keeps config files,
 so dpkg passes the old version to `configure` on a later reinstall, which made
@@ -73,13 +74,13 @@ Confirmed with the old scripts, fixed with the marker. `postinstall.sh` treats
 
 Behavior (tested in systemd containers, 2026-11-05):
 
-| Case | deb (Ubuntu 24.04) | rpm (Fedora 44) | Arch |
-| --- | --- | --- | --- |
-| Fresh install | enabled + running | enabled + running | enabled + running |
-| Upgrade | restarted | restarted | (unchanged script) |
-| User disabled it, then upgrade | stays off | stays off | not tested |
-| Remove | stopped + disabled | stopped + disabled | stopped + disabled |
-| Reinstall after remove | running | running | not tested |
+| Case                           | deb (Ubuntu 24.04) | rpm (Fedora 44)    | Arch               |
+| ------------------------------ | ------------------ | ------------------ | ------------------ |
+| Fresh install                  | enabled + running  | enabled + running  | enabled + running  |
+| Upgrade                        | restarted          | restarted          | (unchanged script) |
+| User disabled it, then upgrade | stays off          | stays off          | not tested         |
+| Remove                         | stopped + disabled | stopped + disabled | stopped + disabled |
+| Reinstall after remove         | running            | running            | not tested         |
 
 Arch used to only print the enable command (Arch convention). The owner chose
 auto-start on every format (2026-11-05).
@@ -109,6 +110,7 @@ etc/init.d/pangolin-client, lib/systemd/system/, install.sh, README.md,
 LICENSE}`. Built with `--sort=name --owner=0 --group=0`.
 
 `install.sh` (`packaging/linux/tarball/install.sh`, POSIX sh):
+
 - `PREFIX` (default `/usr/local`) for binary, desktop file, icon, GNOME
   extension, `lib/pangolin-client/uninstall.sh`. Autostart, polkit policy,
   service files always go under `/etc` and `/usr/share`.
@@ -128,6 +130,7 @@ files and Firefox `policies.json` entries olm wrote, and the CA key in
 service: `preremove.sh`, the AUR `pre_remove`, tarball `uninstall`, and
 `make uninstall-linux`. The tunnel itself already drops the browser policies
 whenever it stops or has no block page list.
+
 - Refreshes icon cache and desktop database when the tools exist.
 
 OpenRC service (`packaging/linux/openrc/pangolin-client`): `command_background`,
@@ -168,7 +171,7 @@ No `package-format` file → updates are notify-only. `uninstall-linux` reverses
   (The `linux` branch no longer exists; daily work is on `dev`.)
 - `linux.yml`: tag `linux-X.Y.Z[-rc.N]` or manual dispatch. Matrix amd64
   (`ubuntu-24.04`) / arm64 (`ubuntu-24.04-arm`), both in `container:
-  ubuntu:22.04`. Installs nfpm v2.48.0 with `GOTOOLCHAIN=auto` (nfpm needs a
+ubuntu:22.04`. Installs nfpm v2.48.0 with `GOTOOLCHAIN=auto` (nfpm needs a
   newer Go than go.mod). Uploads deb/rpm/zst/tar.gz; release job builds and
   signs the manifest → `linux-latest.sig`, creates a draft release
   (prerelease for `-rc.`).
@@ -179,6 +182,7 @@ No `package-format` file → updates are notify-only. `uninstall-linux` reverses
 ## Public docs to keep in sync
 
 When packaging or install steps change, also update:
+
 - `../docs/content/docs/manage/clients/platforms/linux.mdx` (install tabs per
   format, systemd/OpenRC tabs, "Other Distributions", update, uninstall)
 - `../landing-v4/` downloads page. A session on 2026-11-09 added `.tar.gz`

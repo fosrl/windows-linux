@@ -8,7 +8,7 @@ details are in [linux-tray-popup.md](linux-tray-popup.md); updates in
 ## Build requirements
 
 - cgo, `gtk3` and `webkit2gtk-4.1` dev packages (Ubuntu: `libgtk-3-dev
-  libwebkit2gtk-4.1-dev`; Arch: `gtk3 webkit2gtk-4.1`). Owner's Arch KDE laptop
+libwebkit2gtk-4.1-dev`; Arch: `gtk3 webkit2gtk-4.1`). Owner's Arch KDE laptop
   already has them.
 - Build tags `gtk3 production`. `ui/gtk3_required_linux.go` references an
   undefined symbol under `!gtk3` so a tagless build fails loudly.
@@ -46,12 +46,12 @@ can stop tunnels cleanly (restoring DNS/routes).
 
 Every connection: 10s deadline, `SO_PEERCRED` gives uid + pid, then one request byte.
 
-| Byte | Request | Reply |
-| --- | --- | --- |
-| `U` | attach UI | 1 byte: `0` OK (+ 3 FDs via SCM_RIGHTS: reader, writer, events), `1` already running for this uid, `2` failed / daemon stopping, `3` update installing |
-| `A` + u32 LE action | ask this uid's UI to do a `UIAction` (e.g. `UIActionShow`) | `0` delivered, `1` no UI |
-| `S` + u32 LE uid + CLI secrets request | CLI companion mode | see `managers/cli_secrets.go`; uid must equal the caller's unless caller is root (CLI under sudo sends `SUDO_UID`) |
-| `Q` | is an update installing? | `0` ready, `1` still installing |
+| Byte                                   | Request                                                    | Reply                                                                                                                                                  |
+| -------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `U`                                    | attach UI                                                  | 1 byte: `0` OK (+ 3 FDs via SCM_RIGHTS: reader, writer, events), `1` already running for this uid, `2` failed / daemon stopping, `3` update installing |
+| `A` + u32 LE action                    | ask this uid's UI to do a `UIAction` (e.g. `UIActionShow`) | `0` delivered, `1` no UI                                                                                                                               |
+| `S` + u32 LE uid + CLI secrets request | CLI companion mode                                         | see `managers/cli_secrets.go`; uid must equal the caller's unless caller is root (CLI under sudo sends `SUDO_UID`)                                     |
+| `Q`                                    | is an update installing?                                   | `0` ready, `1` still installing                                                                                                                        |
 
 One UI per UID (`attachedUIs`). A second launch gets `attachAlreadyRunning`,
 and `main_linux.go` then sends `A UIActionShow` so the running UI shows a
@@ -75,14 +75,15 @@ with a dead IPC; that case isn't handled.
 ### UI detach handling
 
 When the UI's IPC connection closes (`IPCServerListen` returns `done`):
+
 1. Remove from `attachedUIs`.
 2. `installStagedUpdateAfterQuit`: if a staged update exists, Always-On is off,
    the daemon isn't stopping, wait 2s, check `loginctl show-user <uid>
-   --property=State` is `active`/`online` (so sign-out/crash-at-logout doesn't
+--property=State` is `active`/`online` (so sign-out/crash-at-logout doesn't
    count as quit), and no other UI is attached → install silently.
 3. Otherwise `relaunchUIIfAlwaysOn`: if Always-On is set for the uid, relaunch
    after 1s via `systemd-run --user --machine=<user>@.host --collect
-   --unit=pangolin-client-ui-<ts> <exe>`. More than 5 relaunches in a minute →
+--unit=pangolin-client-ui-<ts> <exe>`. More than 5 relaunches in a minute →
    give up and clear Always-On. A relaunch failure also clears it.
 
 The UI's Quit clears Always-On first, so a quit doesn't trigger a relaunch.
@@ -123,7 +124,7 @@ diverged (owner: "They should be separate on purpose", 2026-11-06). Gathered by
 the root daemon, cached, refreshed every 3h.
 
 - Reports: root filesystem on dm-crypt (follows LVM/device-mapper; the CLI
-  instead says true if *any* crypt device exists), firewall, TPM (`/dev/tpm0` or
+  instead says true if _any_ crypt device exists), firewall, TPM (`/dev/tpm0` or
   `/dev/tpmrm0`), AppArmor, SELinux, model, serial (junk values like "To be
   filled by O.E.M." filtered, with a cached fallback), OS version (`NAME VERSION`
   from os-release), arch as GOARCH (`amd64`, CLI uses `uname -m`).
@@ -143,6 +144,7 @@ the root daemon, cached, refreshed every 3h.
 
 The Pangolin CLI (`../cli`) can sign in using the desktop app's session. On
 Linux (built 2026-11-02, committed in `../cli` by the owner on 2026-11-05):
+
 - Daemon answers `S` on `manager.sock`; framing after the uid is identical to
   the Windows pipe (shared `managers/cli_secrets.go`: u32 length + Pangolin
   user id → u32 status, u32 length, JSON payload or error).

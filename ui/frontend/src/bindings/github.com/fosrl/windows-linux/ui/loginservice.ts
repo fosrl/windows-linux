@@ -8,7 +8,10 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
+import {
+    Call as $Call,
+    CancellablePromise as $CancellablePromise
+} from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -33,7 +36,9 @@ export function CopyCode(): $CancellablePromise<void> {
  * Open starts a session for a newly shown sheet; renewHostname is the server
  * of an account to log in to again, or "" to add an account.
  */
-export function Open(renewHostname: string): $CancellablePromise<$models.LoginView> {
+export function Open(
+    renewHostname: string
+): $CancellablePromise<$models.LoginView> {
     return $Call.ByID(2960959556, renewHostname);
 }
 

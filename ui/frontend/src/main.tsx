@@ -13,38 +13,41 @@ import { report } from "./lib";
 const [route] = window.location.hash.replace(/^#\/?/, "").split("?");
 
 function App() {
-  switch (route) {
-    case "tray":
-      return <TrayMenu />;
-    case "settings":
-      return <SettingsWindow />;
-    case "onboarding":
-      return <OnboardingWindow />;
-    case "cli":
-      return <CLIWindow />;
-    case "update":
-      return <UpdateWindow />;
-    default:
-      return null;
-  }
+    switch (route) {
+        case "tray":
+            return <TrayMenu />;
+        case "settings":
+            return <SettingsWindow />;
+        case "onboarding":
+            return <OnboardingWindow />;
+        case "cli":
+            return <CLIWindow />;
+        case "update":
+            return <UpdateWindow />;
+        default:
+            return null;
+    }
 }
 
 if (route === "tray") document.documentElement.classList.add("tray");
 else document.documentElement.classList.add("mac");
-if (route === "onboarding") document.documentElement.classList.add("onboarding");
+if (route === "onboarding")
+    document.documentElement.classList.add("onboarding");
 
 // Tell the backend the page's pixel ratio now and whenever it changes, so on
 // Linux it can tell how much WebKit already scales content and zoom only by
 // the rest.
 function reportPixelRatio() {
-  const ratio = window.devicePixelRatio;
-  report(AppService.PixelRatio(ratio));
-  window.matchMedia(`(resolution: ${ratio}dppx)`).addEventListener("change", reportPixelRatio, { once: true });
+    const ratio = window.devicePixelRatio;
+    report(AppService.PixelRatio(ratio));
+    window
+        .matchMedia(`(resolution: ${ratio}dppx)`)
+        .addEventListener("change", reportPixelRatio, { once: true });
 }
 reportPixelRatio();
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+    <StrictMode>
+        <App />
+    </StrictMode>
 );
