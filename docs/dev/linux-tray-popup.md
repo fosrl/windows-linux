@@ -22,9 +22,80 @@ user set it. Pure X11 (XFCE) works directly. GTK4 can't position windows at
 all, hence GTK3 (`-tags gtk3`).
 
 Native Wayland is tracked as **issue #84** (filed 2026-11-09, `enhancement`).
-Options listed there: wlr-layer-shell on KDE so the app can place the popup;
-let the GNOME extension draw/place the popup on GNOME; fall back to the native
-tray menu elsewhere.
+The layer-shell part is done for compositors other than KDE and GNOME (next
+section). Still open there: wlr-layer-shell on KDE; let the GNOME extension
+draw/place the popup on GNOME; fall back to the native tray menu elsewhere.
+
+## Native Wayland with layer-shell (`ui/layershell_linux.go`)
+
+Under XWayland the popup is an ordinary managed window, and compositors that
+aren't stacking X window managers at heart (tiling and scrolling ones
+especially) put it where they like, with borders and shadows, unless the user
+writes window rules. Where the compositor has `zwlr_layer_shell_v1` the popup
+is a layer surface instead, like a panel's own menus, and the whole UI runs on
+native Wayland.
+
+- `beforeAppStart` picks the backend before GTK starts. `layerShellUsable()`
+  needs a Wayland session that isn't KDE, the layer-shell global (asked for
+  with the pure-Go client in `ui/wayland_linux.go`) and `libgtk-layer-shell.so.0`.
+  Otherwise `GDK_BACKEND=x11` as before. A user-set `GDK_BACKEND` still wins.
+- gtk-layer-shell is loaded with `dlopen`, so it is not a build or package
+  dependency. Packages could list it as recommended/optional; without it
+  nothing changes.
+- KDE is left on XWayland: that path is tested and the Plasma click
+  conversion assumes X. GNOME has no layer-shell.
+- `moveTrayWindow` (per OS) replaces the direct `SetBounds`. On layer-shell it
+  calls `placeTrayLayer`: the bounds from the usual pipeline become the nearest
+  screen corner plus a margin from each of its two edges (`layerAnchor`). The
+  compositor measures margins from the space panels leave free, so a popup
+  touching the screen edge sits right beside the panel. GDK has no work areas
+  on Wayland; this stands in for them.
+- The window becomes a layer surface in `pangolinLayerPlace` on the first
+  move, which is before the first show; it has to happen before the window is
+  realized. Size goes through `gtk_widget_set_size_request`: a layer surface
+  ignores `gtk_window_resize`.
+- Clicks: Wayland has no global coordinates, and what trays put in
+  `Activate` can't be relied on: nothing (0,0), a position on the screen, or
+  one inside the tray's own panel (Noctalia sent 1414,33 from a bottom panel
+  on a 1920x1080 screen). They can't be told apart, so on layer-shell they
+  are ignored. The popup opens in the bottom-right corner, or the one named by
+  `PANGOLIN_TRAY_CORNER` (`top-left`, `top-right`, `bottom-left`,
+  `bottom-right`), on the screen the compositor picks, normally the one in
+  use. It is not lined up under the icon.
+- Focus: keyboard mode is on-demand, layer `top`. Click-away still closes the
+  popup through focus loss, so it depends on the compositor focusing the popup
+  when it maps.
+
+### NVIDIA: submenus that never went away
+
+Wails turns WebKit's DMA-BUF renderer off on NVIDIA
+(`WEBKIT_DISABLE_DMABUF_RENDERER=1`, set in its package `init`). WebKit then
+doesn't use accelerated compositing, and in that mode (WebKitGTK 2.54.3) it
+never erases a transparent window: new content is drawn over the old. Every
+submenu the popup closed stayed on screen, and so did a background colour set
+and removed from the page. A forced repaint doesn't clear it, and neither does
+clearing the GTK window in a `draw` handler: the stale pixels are in WebKit's
+own backing store. It looks like submenus that stay open; the DOM is fine.
+
+Measured on an NVIDIA machine (Umbriel, 2026-12-29), same hover sequence each
+time:
+
+| Backend  | DMA-BUF renderer | Result                                              |
+| -------- | ---------------- | --------------------------------------------------- |
+| Wayland  | off (Wails)      | stale submenus pile up                              |
+| Wayland  | on               | clean                                               |
+| XWayland | on               | popup draws nothing (`Failed to create GBM buffer`) |
+
+So `beforeAppStart` unsets the variable when the UI runs on Wayland, unless
+the process was started with it (`startedWithEnv`). Under XWayland on NVIDIA
+Wails' workaround has to stay, and the stale submenus with it: not fixed.
+Issue #90 (ghost of a submenu removed mid-animation) may be the same thing.
+
+Tested on Umbriel 1.1.0 (three screens, bottom panel, Noctalia tray, NVIDIA):
+the popup opens in the corner right above the panel, on the screen in use,
+and takes focus. A bare GTK window running the same C code also checked
+margins, growing while open and hide/show. Not tested: Hyprland, Sway, niri,
+COSMIC.
 
 ## Tray icon: our own StatusNotifierItem (`ui/sni`)
 
@@ -204,6 +275,7 @@ mixed-scale monitors on GNOME.
 | KDE Plasma Wayland | SNI (built in)                                       | XWayland; Plasma mixed-scale fix | Owner's laptop, real clicks, single + mixed scale         |
 | XFCE (X11)         | SNI via panel Status Tray plugin                     | direct X11                       | Container with real X11 clicks; owner's Arch XFCE install |
 | GNOME Wayland      | our extension (AppIndicator fallback = double-click) | XWayland; stage→root scaling     | Containers 1x/2x, owner's VM                              |
+| Other Wayland with layer-shell | SNI (panel's tray)                       | layer surface, native Wayland    | Umbriel, see above                                        |
 
 Dark mode: follows the xdg-desktop-portal `org.freedesktop.appearance color-scheme` and switches
 live (`ui/darkmode_linux.go` `watchColorScheme`, `setPreferDark`), including on

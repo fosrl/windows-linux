@@ -335,7 +335,7 @@ func setTrayBounds(bounds application.Rect) {
 	trayBounds = bounds
 	trayMu.Unlock()
 	if changed {
-		trayWindow.SetBounds(bounds)
+		moveTrayWindow(bounds)
 	}
 }
 
