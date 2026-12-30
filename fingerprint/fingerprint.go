@@ -25,11 +25,6 @@ func GatherFingerprintInfo() *Fingerprint {
 	return fp
 }
 
-func GatherPostureChecks() *PostureChecks {
-	_, postures := gatherDevicePosture()
-	return postures
-}
-
 func (p *Fingerprint) ToMap() map[string]any {
 	b, err := json.Marshal(p)
 	if err != nil {

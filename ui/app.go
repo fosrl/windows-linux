@@ -82,6 +82,7 @@ func Run(d Deps) error {
 			application.NewService(&AppService{}),
 			application.NewService(&UpdateService{}),
 			application.NewService(&CLIService{}),
+			application.NewService(&PostureService{}),
 			application.NewService(&notifierService{}),
 	})
 	app = application.New(opts)

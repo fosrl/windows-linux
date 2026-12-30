@@ -121,13 +121,16 @@ tested. `deb purge` deletes `/var/lib/pangolin-client`.
 
 Ported from `../cli/internal/fingerprint` on 2026-11-02, then deliberately
 diverged (owner: "They should be separate on purpose", 2026-11-06). Gathered by
-the root daemon, cached, refreshed every 3h.
+the root daemon and cached; see "Device posture" in `architecture.md` for when.
 
-- Reports: root filesystem on dm-crypt (follows LVM/device-mapper; the CLI
-  instead says true if _any_ crypt device exists), firewall, TPM (`/dev/tpm0` or
+- Reports: root filesystem on dm-crypt (follows LVM/device-mapper), firewall
+  (ufw, firewalld, or any nftables/iptables rules except olm's own
+  `olm_subnet_router` table), TPM (`/dev/tpm0` or
   `/dev/tpmrm0`), AppArmor, SELinux, model, serial (junk values like "To be
   filled by O.E.M." filtered, with a cached fallback), OS version (`NAME VERSION`
-  from os-release), arch as GOARCH (`amd64`, CLI uses `uname -m`).
+  from os-release), arch as GOARCH (`amd64`, CLI uses `uname -m`). The posture
+  checks are read the same way in the CLI (`internal/fingerprint/posture_linux.go`);
+  a device must pass or fail the same in both, so change them together.
 - `platformFingerprint` hash: `key=value|…` of os, arch, cpu, DMI sys_vendor,
   product_name, product_sku, board_vendor, board_name, product_serial. The
   only per-unit identifier is `product_serial`, so machines of the same model

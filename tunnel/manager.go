@@ -46,6 +46,9 @@ type Manager struct {
 	isConnected    bool
 	stateCallback  func(State)
 	errorCallback  func(*OLMStatusError)
+	// postureRefused is set once the server refuses the device for its posture,
+	// so the next connect sends fresh values: the user may have fixed them.
+	postureRefused bool
 	unregisterCb   func()
 	ipcClient      IPCClient
 	authManager    *auth.AuthManager
@@ -286,6 +289,7 @@ func (tm *Manager) buildConfig() (Config, error) {
 	}
 
 	tm.mu.RLock()
+	config.RefreshPosture = tm.postureRefused
 	resolveGateway := tm.gatewayResolver
 	tm.mu.RUnlock()
 	if resolveGateway != nil {
@@ -537,7 +541,24 @@ func (tm *Manager) disconnect(reason StopReason) error {
 type OLMStatusError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// Checks are the organization's device posture requirements this device
+	// doesn't meet, when that is the reason.
+	Checks []PostureCheck `json:"checks,omitempty"`
 }
+
+// PostureCheck is a device posture requirement this device doesn't meet.
+type PostureCheck struct {
+	ID    string `json:"id"` // "platform", "osVersion" or a posture value such as "firewallEnabled"
+	Label string `json:"label"`
+	// Status is "fail", or "unknown" when the check couldn't be read.
+	Status string `json:"status"`
+	// Message says what is wrong and how to fix it.
+	Message string `json:"message"`
+}
+
+// devicePostureErrorCode is the error for a device that doesn't meet the
+// organization's posture requirements.
+const devicePostureErrorCode = "ORG_ACCESS_POLICY_DEVICE_POSTURE"
 
 // sessionExpiredErrorCodes are OLM/connection error codes that mean session expired or unauthorized.
 // When the connection reports one of these before fully established, we set session-expired state.
@@ -842,9 +863,10 @@ func (tm *Manager) StartStatusPolling() {
 					currentState := tm.currentState
 					tm.mu.RUnlock()
 
-					// Only handle errors during registration phase (not yet fully connected)
-					if currentState != StateRunning {
-						logger.Error("OLM status indicates error during registration: code=%s, message=%s", status.Error.Code, status.Error.Message)
+					// Refused during registration, or ended by the server once connected.
+					// Other errors while connected are left alone.
+					if currentState != StateRunning || status.Terminated {
+						logger.Error("Connection refused or terminated: code=%s, message=%s", status.Error.Code, status.Error.Message)
 						if _, isSessionExpired := sessionExpiredErrorCodes[status.Error.Code]; isSessionExpired {
 							tm.authManager.MarkSessionExpired()
 						}
@@ -854,6 +876,7 @@ func (tm *Manager) StartStatusPolling() {
 						}
 						// Notify UI of the error
 						tm.mu.Lock()
+						tm.postureRefused = status.Error.Code == devicePostureErrorCode
 						errorCb := tm.errorCallback
 						tm.mu.Unlock()
 						if errorCb != nil {
@@ -901,6 +924,9 @@ func (tm *Manager) StartStatusPolling() {
 				if status.Connected && status.Registered {
 					newState = StateRunning
 					consecutiveLost = 0
+					tm.mu.Lock()
+					tm.postureRefused = false
+					tm.mu.Unlock()
 				} else if status.Registered {
 					newState = StateRegistered
 					consecutiveLost = 0

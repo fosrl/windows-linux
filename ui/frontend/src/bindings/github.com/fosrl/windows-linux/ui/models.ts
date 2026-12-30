@@ -249,6 +249,37 @@ export interface OnboardingState {
 }
 
 /**
+ * PostureCheckRow is one requirement this device doesn't meet.
+ */
+export interface PostureCheckRow {
+    "id": string;
+    "label": string;
+    "message": string;
+
+    /**
+     * Unknown means the check couldn't be read, rather than that it failed.
+     */
+    "unknown": boolean;
+
+    /**
+     * SettingsLabel is the button that opens where this is fixed, or "" for none.
+     */
+    "settingsLabel": string;
+}
+
+/**
+ * PostureInfo is what the device requirements window shows.
+ */
+export interface PostureInfo {
+    "checks": PostureCheckRow[] | null;
+
+    /**
+     * Busy is set while the tunnel is starting or stopping.
+     */
+    "busy": boolean;
+}
+
+/**
  * ResourceRow is a private resource as the tray popup shows it.
  */
 export interface ResourceRow {

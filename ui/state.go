@@ -26,6 +26,7 @@ const (
 	eventAccountsState = "accounts:state"
 	eventCLIState      = "cli:state"
 	eventUpdateState   = "update:state"
+	eventPostureState  = "posture:state"
 )
 
 var (
@@ -108,6 +109,7 @@ func onTunnelStateForMenu(state tunnel.State) {
 	}
 	if state == tunnel.StateRunning {
 		setConnectionError("")
+		clearPostureFailure()
 	}
 }
 
@@ -201,6 +203,8 @@ func collectMenuInputs() menuInputs {
 	in.SwitchingOrgID = switchingOrgID
 	in.LoggingOut = loggingOut
 	stateMu.RUnlock()
+
+	in.PostureFailed = len(failedPostureChecks()) > 0
 
 	rawPhase := phaseForState(currentTunnelState())
 	// Drops the user asked for show right away.

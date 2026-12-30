@@ -9,7 +9,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,13 +26,14 @@ const powerShellRetryTimeout = 20 * time.Second
 const systemQueryMaxAttempts = 2
 const systemQueryRetryBackoff = 750 * time.Millisecond
 
-// One PowerShell process gathers all WMI-dependent fingerprint and posture data.
-// $serial is captured synchronously first so a slow/hanging BitLocker, TPM,
-// firewall, or antivirus query can never prevent it from being emitted: the
-// four checks below run concurrently on in-process runspaces (no extra
-// powershell.exe processes) bounded by a single shared deadline, so a hang in
-// any one of them degrades that check to its default value instead of taking
-// down the whole script and losing the serial number.
+// One PowerShell process reads the serial number, plus the disk encryption and
+// antivirus for machines where posture_windows.go can't read them.
+// $serial is captured synchronously first so a slow/hanging BitLocker or
+// antivirus query can never prevent it from being emitted: those run
+// concurrently on in-process runspaces (no extra powershell.exe processes)
+// bounded by a single shared deadline, so a hang in one of them leaves that
+// check unknown (null) instead of taking down the whole script and losing the
+// serial number.
 const windowsSystemQueryScript = `
 $ErrorActionPreference = 'SilentlyContinue'
 
@@ -49,42 +49,32 @@ function Start-Async {
 $tasks = @{
     diskEncrypted = Start-Async {
         $ErrorActionPreference = 'SilentlyContinue'
-        $status = Get-BitLockerVolume -MountPoint 'C:' | Select-Object -ExpandProperty VolumeStatus
-        ($status -eq 'FullyEncrypted' -or $status -eq 'EncryptionInProgress')
-    }
-    firewallEnabled = Start-Async {
-        $ErrorActionPreference = 'SilentlyContinue'
-        @((Get-NetFirewallProfile | Where-Object { $_.Enabled -eq $true })).Count -gt 0
-    }
-    tpmAvailable = Start-Async {
-        $ErrorActionPreference = 'SilentlyContinue'
-        $tpm = Get-Tpm
-        if ($null -ne $tpm) { [bool]$tpm.TpmPresent } else { $false }
+        $status = Get-BitLockerVolume -MountPoint $env:SystemDrive | Select-Object -ExpandProperty VolumeStatus
+        if ($null -ne $status) { ($status -eq 'FullyEncrypted' -or $status -eq 'EncryptionInProgress') }
     }
     antivirusProductStates = Start-Async {
-        $ErrorActionPreference = 'SilentlyContinue'
-        @(Get-CimInstance -Namespace 'root/SecurityCenter2' -ClassName AntiVirusProduct |
-            ForEach-Object { [uint32]$_.productState })
+        try {
+            $products = @(Get-CimInstance -Namespace 'root/SecurityCenter2' -ClassName AntiVirusProduct -ErrorAction Stop)
+            [PSCustomObject]@{ States = @($products | ForEach-Object { [uint32]$_.productState }) }
+        } catch {}
     }
 }
 
 $deadline = (Get-Date).AddSeconds(20)
-$diskEncrypted = $false
-$firewallEnabled = $false
-$tpmAvailable = $false
-$antivirusProductStates = @()
+$diskEncrypted = $null
+$antivirusProductStates = $null
 
 foreach ($key in $tasks.Keys) {
     $task = $tasks[$key]
     $remainingMs = [Math]::Max(0, [int](($deadline - (Get-Date)).TotalMilliseconds))
     if ($task.Handle.AsyncWaitHandle.WaitOne($remainingMs)) {
         try {
-            $result = $task.PS.EndInvoke($task.Handle)
-            switch ($key) {
-                'diskEncrypted' { $diskEncrypted = [bool]$result }
-                'firewallEnabled' { $firewallEnabled = [bool]$result }
-                'tpmAvailable' { $tpmAvailable = [bool]$result }
-                'antivirusProductStates' { $antivirusProductStates = @($result) }
+            $result = $task.PS.EndInvoke($task.Handle) | Select-Object -First 1
+            if ($null -ne $result) {
+                switch ($key) {
+                    'diskEncrypted' { $diskEncrypted = [bool]$result }
+                    'antivirusProductStates' { $antivirusProductStates = @($result.States) }
+                }
             }
         } catch {}
         $task.PS.Dispose()
@@ -97,30 +87,15 @@ foreach ($key in $tasks.Keys) {
 
 [PSCustomObject]@{
   serialNumber = $serial
-  diskEncrypted = [bool]$diskEncrypted
-  firewallEnabled = [bool]$firewallEnabled
-  tpmAvailable = [bool]$tpmAvailable
+  diskEncrypted = $diskEncrypted
   antivirusProductStates = $antivirusProductStates
 } | ConvertTo-Json -Compress
 `
 
-type PostureChecks struct {
-	// Platform-agnostic checks
-
-	DiskEncrypted   bool `json:"diskEncrypted"`
-	FirewallEnabled bool `json:"firewallEnabled"`
-	TpmAvailable    bool `json:"tpmAvailable"`
-
-	// Windows-specific posture check information
-
-	WindowsAntivirusEnabled bool `json:"windowsAntivirusEnabled"`
-}
-
 type windowsSystemQueryResult struct {
-	SerialNumber           string   `json:"serialNumber"`
-	DiskEncrypted          bool     `json:"diskEncrypted"`
-	FirewallEnabled        bool     `json:"firewallEnabled"`
-	TpmAvailable           bool     `json:"tpmAvailable"`
+	SerialNumber string `json:"serialNumber"`
+	// Nil when they couldn't be read.
+	DiskEncrypted          *bool    `json:"diskEncrypted"`
 	AntivirusProductStates []uint32 `json:"antivirusProductStates"`
 }
 
@@ -175,23 +150,27 @@ func gatherDevicePosture() (*Fingerprint, *PostureChecks) {
 		PlatformFingerprint: platformFP,
 	}
 
-	postures := postureChecksFromSystemQuery(sysQuery, sysQueryOK)
+	if sysQueryOK {
+		powerShellChecks = PostureChecks{DiskEncrypted: sysQuery.DiskEncrypted}
+		if sysQuery.AntivirusProductStates != nil {
+			powerShellChecks.WindowsAntivirusEnabled = new(productOn(sysQuery.AntivirusProductStates))
+		}
+	}
+	postures := gatherPostureChecks(true)
+	if sysQueryOK {
+		// Both were just read, so they should match.
+		warnIfDifferent("disk encryption", postures.DiskEncrypted, powerShellChecks.DiskEncrypted)
+		warnIfDifferent("antivirus", postures.WindowsAntivirusEnabled, powerShellChecks.WindowsAntivirusEnabled)
+	}
 
 	logger.Debug("Fingerprint: gatherDevicePosture() finished (hostname=%q, model=%q, hasSerial=%v, sysQueryOK=%v)",
 		fp.Hostname, fp.DeviceModel, fp.SerialNumber != "", sysQueryOK)
 	return fp, postures
 }
 
-func postureChecksFromSystemQuery(query windowsSystemQueryResult, ok bool) *PostureChecks {
-	if !ok {
-		return &PostureChecks{}
-	}
-
-	return &PostureChecks{
-		DiskEncrypted:           query.DiskEncrypted,
-		FirewallEnabled:         query.FirewallEnabled,
-		TpmAvailable:            query.TpmAvailable,
-		WindowsAntivirusEnabled: antivirusEnabledFromProductStates(query.AntivirusProductStates),
+func warnIfDifferent(check string, api, powerShell *bool) {
+	if disagree(api, powerShell) {
+		logger.Warn("Posture check: %s: the Windows API says %v but PowerShell says %v; using the API", check, *api, *powerShell)
 	}
 }
 
@@ -226,7 +205,7 @@ func gatherWindowsSystemQueries() (windowsSystemQueryResult, bool) {
 }
 
 func runSystemQueryOnce(timeout time.Duration) (windowsSystemQueryResult, error) {
-	logger.Debug("Fingerprint: gathering WMI posture and serial via single PowerShell invocation")
+	logger.Debug("Fingerprint: reading the serial number via single PowerShell invocation")
 
 	out, err := runPowerShellScript(windowsSystemQueryScript, timeout)
 	if err != nil {
@@ -241,11 +220,9 @@ func runSystemQueryOnce(timeout time.Duration) (windowsSystemQueryResult, error)
 		return windowsSystemQueryResult{}, fmt.Errorf("failed to parse system query JSON: %w", err)
 	}
 
-	logger.Debug("Fingerprint: system query parsed (hasSerial=%v, diskEncrypted=%v, firewall=%v, tpm=%v, avStates=%d)",
+	logger.Debug("Fingerprint: system query parsed (hasSerial=%v, hasDiskEncrypted=%v, avStates=%d)",
 		strings.TrimSpace(result.SerialNumber) != "",
-		result.DiskEncrypted,
-		result.FirewallEnabled,
-		result.TpmAvailable,
+		result.DiskEncrypted != nil,
 		len(result.AntivirusProductStates),
 	)
 	return result, nil
@@ -374,35 +351,6 @@ func getPowerShellPath() string {
 		return "powershell.exe"
 	}
 	return filepath.Join(systemDir, "WindowsPowerShell", "v1.0", "powershell.exe")
-}
-
-func antivirusEnabledFromProductStates(productStates []uint32) bool {
-	logger.Debug("Posture check: Antivirus - evaluating %d productState value(s)", len(productStates))
-
-	for i, productState := range productStates {
-		logger.Debug("Posture check: Antivirus - Processing value %d: %d", i+1, productState)
-
-		hexStr := strconv.FormatUint(uint64(productState), 16)
-		if len(hexStr) < 6 {
-			hexStr = strings.Repeat("0", 6-len(hexStr)) + hexStr
-		}
-		hexStr = strings.ToUpper(hexStr)
-
-		if len(hexStr) < 4 {
-			continue
-		}
-
-		statusDigits := hexStr[2:4]
-		logger.Debug("Posture check: Antivirus - Status digits (2nd and 3rd hex): %q (from hex: %q)", statusDigits, hexStr)
-
-		if statusDigits == "10" || statusDigits == "11" {
-			logger.Debug("Posture check: Antivirus - Found ACTIVE antivirus (status: %q)", statusDigits)
-			return true
-		}
-	}
-
-	logger.Debug("Posture check: Antivirus - No active antivirus found, result: false")
-	return false
 }
 
 func cpuFingerprint() string {

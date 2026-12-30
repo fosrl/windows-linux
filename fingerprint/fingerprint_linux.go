@@ -3,6 +3,7 @@ package fingerprint
 import (
 	"bufio"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"os/user"
@@ -10,7 +11,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/fosrl/newt/logger"
@@ -19,23 +19,24 @@ import (
 )
 
 // PostureChecks are the device posture checks reported on Linux. The field
-// names match fosrl/cli's Linux client, which the server already accepts.
+// names match fosrl/cli's Linux client. A check that couldn't be read is nil and
+// left out of the report: the server then says so instead of saying it is off.
 type PostureChecks struct {
 	// Platform-agnostic checks
 
-	DiskEncrypted   bool `json:"diskEncrypted"`
-	FirewallEnabled bool `json:"firewallEnabled"`
-	TpmAvailable    bool `json:"tpmAvailable"`
+	DiskEncrypted   *bool `json:"diskEncrypted,omitempty"`
+	FirewallEnabled *bool `json:"firewallEnabled,omitempty"`
+	TpmAvailable    *bool `json:"tpmAvailable,omitempty"`
 
 	// Linux-specific posture check information
 
-	LinuxAppArmorEnabled bool `json:"linuxAppArmorEnabled"`
-	LinuxSELinuxEnabled  bool `json:"linuxSELinuxEnabled"`
+	LinuxAppArmorEnabled *bool `json:"linuxAppArmorEnabled,omitempty"`
+	LinuxSELinuxEnabled  *bool `json:"linuxSELinuxEnabled,omitempty"`
 }
 
 const (
 	dmiDir         = "/sys/class/dmi/id"
-	commandTimeout = 10 * time.Second
+	commandTimeout = 5 * time.Second
 )
 
 // gatherDevicePosture collects the fingerprint and posture checks. The daemon
@@ -58,25 +59,38 @@ func gatherDevicePosture() (*Fingerprint, *PostureChecks) {
 		fp.KernelVersion = unix.ByteSliceToString(uts.Release[:])
 	}
 
-	postures := &PostureChecks{}
-	var wg sync.WaitGroup
-	wg.Go(func() { postures.DiskEncrypted = rootFilesystemEncrypted() })
-	wg.Go(func() { postures.FirewallEnabled = firewallEnabled() })
-	wg.Go(func() {
-		postures.TpmAvailable = fileExists("/dev/tpmrm0") || fileExists("/dev/tpm0")
-		postures.LinuxAppArmorEnabled = strings.HasPrefix(
-			strings.ToUpper(readTrimmed("/sys/module/apparmor/parameters/enabled")), "Y")
-		// The kernel reports enforcing mode here without needing getenforce.
-		postures.LinuxSELinuxEnabled = readTrimmed("/sys/fs/selinux/enforce") == "1"
-	})
-	wg.Wait()
-
 	fp.SerialNumber = resolveSerialNumber()
 	fp.PlatformFingerprint = computePlatformFingerprint(fp.SerialNumber)
 
 	logger.Debug("Fingerprint: gatherDevicePosture() finished (hostname=%q, model=%q, hasSerial=%v)",
 		fp.Hostname, fp.DeviceModel, fp.SerialNumber != "")
-	return fp, postures
+	return fp, gatherPostureChecks(true)
+}
+
+// gatherPostureChecks reads the posture checks. Everything but the firewall comes
+// from /sys and /dev, so there is nothing to read less often when not fresh.
+func gatherPostureChecks(bool) *PostureChecks {
+	return &PostureChecks{
+		DiskEncrypted:        rootFilesystemEncrypted(),
+		FirewallEnabled:      firewallEnabled(),
+		TpmAvailable:         new(fileExists("/dev/tpmrm0") || fileExists("/dev/tpm0")),
+		LinuxAppArmorEnabled: kernelFlag("/sys/module/apparmor/parameters/enabled", "Y"),
+		// The kernel reports enforcing mode here without needing getenforce.
+		LinuxSELinuxEnabled: kernelFlag("/sys/fs/selinux/enforce", "1"),
+	}
+}
+
+// kernelFlag reports whether path holds the value on. A missing file means the
+// kernel doesn't have the feature loaded.
+func kernelFlag(path, on string) *bool {
+	b, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return new(false)
+	}
+	if err != nil {
+		return nil
+	}
+	return new(strings.TrimSpace(string(b)) == on)
 }
 
 // resolveSerialNumber reads the DMI serial (root-only) and falls back to the
@@ -202,11 +216,12 @@ func parseOSRelease() map[string]string {
 }
 
 // rootFilesystemEncrypted reports whether / sits on a dm-crypt (LUKS) device,
-// following device-mapper and LVM layers down through /sys/class/block.
-func rootFilesystemEncrypted() bool {
+// following device-mapper and LVM layers down through /sys/class/block. It is
+// nil when / has no block device to follow, e.g. on ZFS.
+func rootFilesystemEncrypted() *bool {
 	var st unix.Stat_t
 	if err := unix.Stat("/", &st); err != nil {
-		return false
+		return nil
 	}
 	dev := blockDeviceName(unix.Major(st.Dev), unix.Minor(st.Dev))
 	if dev == "" {
@@ -214,7 +229,10 @@ func rootFilesystemEncrypted() bool {
 		// the source in the mount table.
 		dev = rootMountSourceDevice()
 	}
-	return dev != "" && blockDeviceEncrypted(dev, 0)
+	if dev == "" {
+		return nil
+	}
+	return new(blockDeviceEncrypted(dev, 0))
 }
 
 func blockDeviceName(major, minor uint32) string {
@@ -272,39 +290,71 @@ func blockDeviceEncrypted(dev string, depth int) bool {
 }
 
 // firewallEnabled uses the same checks as fosrl/cli's Linux client: an active
-// ufw or firewalld, or any nftables or iptables rules.
-func firewallEnabled() bool {
-	if out, ok := runCommand("ufw", "status"); ok && strings.Contains(strings.ToLower(out), "status: active") {
-		return true
+// ufw or firewalld, or any nftables or iptables rules. It is nil when none of
+// them is on but one couldn't be read.
+func firewallEnabled() *bool {
+	unread := false
+	for _, check := range []struct {
+		name string
+		args []string
+		on   func(string) bool
+	}{
+		{"ufw", []string{"status"}, func(out string) bool {
+			return strings.Contains(strings.ToLower(out), "status: active")
+		}},
+		{"firewall-cmd", []string{"--state"}, func(out string) bool { return strings.TrimSpace(out) == "running" }},
+		{"nft", []string{"list", "ruleset"}, nftRulesetInUse},
+		{"iptables", []string{"-S"}, func(out string) bool {
+			return strings.HasPrefix(out, "-A") || strings.Contains(out, "\n-A")
+		}},
+	} {
+		out, installed, err := runCommand(check.name, check.args...)
+		if !installed {
+			continue
+		}
+		if err != nil {
+			unread = true
+			continue
+		}
+		if check.on(out) {
+			return new(true)
+		}
 	}
-	if out, ok := runCommand("firewall-cmd", "--state"); ok && strings.TrimSpace(out) == "running" {
-		return true
+	if unread {
+		return nil
 	}
-	if out, ok := runCommand("nft", "list", "ruleset"); ok && strings.TrimSpace(out) != "" {
-		return true
-	}
-	if out, ok := runCommand("iptables", "-S"); ok {
-		for _, line := range strings.Split(out, "\n") {
-			if strings.HasPrefix(line, "-A") {
-				return true
-			}
+	return new(false)
+}
+
+// olmNftTable is the table olm adds while it routes a subnet. It isn't a
+// firewall, and must not make this check pass once connected.
+const olmNftTable = "table ip olm_subnet_router "
+
+// nftRulesetInUse reports whether "nft list ruleset" shows any table but olm's.
+func nftRulesetInUse(out string) bool {
+	for line := range strings.Lines(out) {
+		if strings.HasPrefix(line, "table ") && !strings.HasPrefix(line, olmNftTable) {
+			return true
 		}
 	}
 	return false
 }
 
-func runCommand(name string, args ...string) (string, bool) {
+// firewalldNotRunning is what "firewall-cmd --state" exits with when it isn't.
+const firewalldNotRunning = 252
+
+func runCommand(name string, args ...string) (out string, installed bool, err error) {
 	path, err := exec.LookPath(name)
 	if err != nil {
-		return "", false
+		return "", false, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), commandTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, path, args...).Output()
-	if err != nil {
-		return "", false
+	b, err := exec.CommandContext(ctx, path, args...).Output()
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == firewalldNotRunning {
+		err = nil
 	}
-	return string(out), true
+	return string(b), true, err
 }
 
 func readTrimmed(path string) string {

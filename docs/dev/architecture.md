@@ -56,7 +56,7 @@ the same gob IPC protocol, so everything above the transport is shared.
 | `managers`             | the privileged side: IPC server/client, service/daemon, tunnel install, updates state, CLI install, CLI secrets, polkit | many `_windows`/`_linux`                                              |
 | `managers/secretstore` | on-disk secrets per OS user + Pangolin user                                                                             | `filestore_*.go`, `dpapi_windows.go`                                  |
 | `tunnel`               | tunnel config, `Manager` (UI side: connect, status polling over OLM API), `RunTunnelService` (tunnel side, wraps olm)   | `run_*.go`, `olmsocket_*.go`                                          |
-| `fingerprint`          | device posture + platform fingerprint (cached, refreshed every 3h by the manager)                                       | `fingerprint_*.go`                                                    |
+| `fingerprint`          | device posture + platform fingerprint, cached by the manager (see [Device posture](#device-posture))                                       | `fingerprint_*.go`                                                    |
 | `updater`              | manifest check, signify verify, download, stage, install                                                                | `*_windows.go`, `*_linux.go`                                          |
 | `ui`                   | Wails app, tray popup, windows, bound services, menu model                                                              | many; see below                                                       |
 | `ui/sni`               | Linux StatusNotifierItem + dbusmenu over godbus                                                                         | Linux only                                                            |
@@ -113,8 +113,8 @@ Side channels outside the gob IPC:
 1. UI `tunnel.Manager.Connect()` (`tunnel/manager.go`) builds a `tunnel.Config`
    from the active account, OLM credentials (via secrets IPC), the merged
    settings for the org, and exit node choice.
-2. It calls IPC `StartTunnel(config)`. The manager attaches the cached device
-   posture (`fingerprint.CachedDevicePosture`, with username swapped for the
+2. It calls IPC `StartTunnel(config)`. The manager attaches the device
+   posture (`postureForConnect`, with username swapped for the
    connecting user on Linux via `postureForClient`) and calls
    `tunnel.StartTunnel` → `InstallTunnel(configJSON)`.
 3. Windows: creates/starts service `PangolinTunnel$olm` running
@@ -127,6 +127,24 @@ Side channels outside the gob IPC:
    kill; olm restores DNS and routes on SIGTERM).
 
 Only one tunnel name is used in practice: `tunnel.DefaultTunnelName = "olm"`.
+
+### Device posture
+
+olm sends the device posture when it registers and with every ping. The server
+refuses or disconnects a device that doesn't meet the organization's
+requirements. `managers/posture_monitor.go` keeps the values current:
+
+- Every minute while a tunnel is up, the manager reads the checks again and, if
+  they changed, sends them to olm (`tunnel.UpdatePostures`, `PUT /metadata`).
+- Every 3h it gathers everything, including the fingerprint. On Windows this is
+  the only time PowerShell runs (serial number, plus a fallback for disk
+  encryption and antivirus, used only until the Windows APIs have read them once).
+- Connecting reads the checks again but waits at most 1s, then uses the cached
+  values. Never put a slow read in this path or in the one-minute read: doing so
+  caused high CPU and a lag on Connect (issue #39).
+- A check that couldn't be read is left out, not reported as off. The cache keeps
+  its last value for 5 failed reads first, so one bad read doesn't disconnect
+  anyone.
 
 Quitting from the tray (`quit()` in `ui/actions.go`) clears Always-On, calls
 IPC `StopAllTunnels`, then exits; it does **not** use the IPC `Quit` method
@@ -143,13 +161,13 @@ equivalent yet** (see [history.md](history.md#known-gaps)).
 
 `ui.Run` (`ui/app.go`) creates the Wails app with bound services
 (`ui/services.go`: Menu, Settings, Status, Logs, Login, Accounts,
-Onboarding, App, Update, CLI, notifier), sets up the tray, registers IPC
+Onboarding, App, Update, CLI, Posture, notifier), sets up the tray, registers IPC
 callbacks (`ui/ipcevents.go`), then on start: shows startup warning, refreshes
 tray, checks for updates, adopts a running tunnel, then onboarding or
 Always-On resume or auto-connect.
 
 Windows are routes of one page: `#/tray`, `#/settings`, `#/onboarding`,
-`#/cli`, `#/update` (`ui/frontend/src/main.tsx`). The tray popup is a frameless
+`#/cli`, `#/update`, `#/posture` (`ui/frontend/src/main.tsx`). The tray popup is a frameless
 transparent window that renders `MenuState` (built in Go: `ui/menu.go`
 `buildMenuState` from `ui/state.go` `collectMenuInputs`) and posts clicks back
 as item IDs (`invokeMenuItem` in `ui/actions.go`). Go pushes state with Wails

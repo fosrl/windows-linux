@@ -38,6 +38,8 @@ func invokeMenuItem(id string) {
 	switch {
 	case id == menuIDUpdate:
 		showUpdateWindow()
+	case id == menuIDPosture:
+		showPostureWindow()
 	case id == menuIDReAuth:
 		// Log in again to the active account, from Settings > Accounts.
 		var hostname string
@@ -165,6 +167,7 @@ func switchAccount(userID string) {
 	}
 	// A connection error belongs to the account it happened on.
 	setConnectionError("")
+	clearPostureFailure()
 	setSwitchingAccount(userID)
 	defer setSwitchingAccount("")
 
@@ -212,6 +215,7 @@ func selectOrganization(orgID string) {
 		return
 	}
 	setConnectionError("")
+	clearPostureFailure()
 	setSwitchingOrg(orgID)
 	defer setSwitchingOrg("")
 	var found bool

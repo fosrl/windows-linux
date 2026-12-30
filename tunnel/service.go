@@ -128,6 +128,10 @@ type Config struct {
 	GatewaySiteResourceId int   `json:"gatewaySiteResourceId,omitempty"`
 	GatewaySiteIds        []int `json:"gatewaySiteIds,omitempty"`
 
+	// RefreshPosture makes the manager read the device posture again instead of
+	// using its cached copy.
+	RefreshPosture bool `json:"-"`
+
 	InitialFingerprint json.RawMessage `json:"initialFingerprint,omitempty"`
 	InitialPostures    json.RawMessage `json:"initialPostures,omitempty"`
 }

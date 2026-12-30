@@ -47,10 +47,19 @@ func registerIPCCallbacks() {
 		onTunnelStateForMenu(state)
 		updateTrayForState(state)
 		publish()
+		publishPosture()
 	})
 
 	tunnelManager.RegisterErrorCallback(func(err *tunnel.OLMStatusError) {
 		logger.Error("Tunnel error detected: code=%s, message=%s", err.Code, err.Message)
+		if len(err.Checks) > 0 {
+			// Too much for a notification, so it gets a window.
+			setConnectionError(postureErrorMessage)
+			setPostureFailure(err.Checks)
+			publish()
+			return
+		}
+		clearPostureFailure()
 		message := err.Message
 		if message == "" {
 			message = fmt.Sprintf("Error code: %s", err.Code)

@@ -117,5 +117,6 @@ func notifyConnectionError(err error, fallbackTitle string) {
 		message = connErr.Message
 	}
 	setConnectionError(message)
+	clearPostureFailure()
 	showConnectionErrorNotification(title, message)
 }

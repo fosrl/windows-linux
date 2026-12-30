@@ -182,12 +182,7 @@ func (s *ManagerService) InstallCLI() error {
 }
 
 func (s *ManagerService) StartTunnel(config tunnel.Config) error {
-	snapshot, ok := fingerprint.CachedDevicePosture()
-	if !ok {
-		logger.Debug("IPC server: StartTunnel device posture cache miss, refreshing")
-		fingerprint.RefreshPostureMemory()
-		snapshot, ok = fingerprint.CachedDevicePosture()
-	}
+	snapshot, ok := postureForConnect(config.RefreshPosture)
 	if ok {
 		snapshot = postureForClient(snapshot, s.clientUserKey)
 		fpBytes, errFP := json.Marshal(snapshot.Fingerprint)
@@ -213,6 +208,7 @@ func (s *ManagerService) StartTunnel(config tunnel.Config) error {
 	if err != nil {
 		return err
 	}
+	tunnelPosture.started(snapshot.Postures)
 	// Track this tunnel as active
 	activeTunnelsLock.Lock()
 	activeTunnels[config.Name] = s.session
@@ -356,7 +352,7 @@ func (s *ManagerService) GetDevicePosture() (fingerprint.DevicePostureSnapshot, 
 	snapshot, ok := fingerprint.CachedDevicePosture()
 	if !ok {
 		logger.Debug("IPC server: GetDevicePosture() cache miss, refreshing")
-		fingerprint.RefreshPostureMemory()
+		fingerprint.EnsurePostureMemory()
 		snapshot, ok = fingerprint.CachedDevicePosture()
 	}
 	if !ok {
@@ -531,16 +527,7 @@ func (s *ManagerService) ServeConn(reader io.Reader, writer io.Writer) {
 // is the UI's Windows session ID, or its UID on Linux. The returned channel
 // is closed once the UI disconnects.
 func IPCServerListen(reader, writer, events *os.File, elevatedToken userToken, clientUserKey string, session uint32) <-chan struct{} {
-	postureRefresherOnce.Do(func() {
-		go func() {
-			fingerprint.RefreshPostureMemory()
-			ticker := time.NewTicker(3 * time.Hour)
-			defer ticker.Stop()
-			for range ticker.C {
-				fingerprint.RefreshPostureMemory()
-			}
-		}()
-	})
+	postureRefresherOnce.Do(func() { go monitorPosture() })
 
 	service := &ManagerService{
 		events:        events,

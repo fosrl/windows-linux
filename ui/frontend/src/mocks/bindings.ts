@@ -7,6 +7,7 @@ import type {
     LoginView,
     MatchDomainEntry,
     MenuState,
+    PostureInfo,
     ResourceRow,
     ResourcesPage,
     Settings,
@@ -703,5 +704,56 @@ export const CLIService = {
             Events.Emit("cli:state", cli);
         }, 1500);
         return ok(undefined);
+    }
+};
+
+// Device requirements window: `?posture=1` shows one failed check, otherwise
+// several. Retry "connects" and is refused again.
+const posture: PostureInfo = {
+    busy: false,
+    checks: [
+        {
+            id: "firewallEnabled",
+            label: "Firewall",
+            unknown: false,
+            settingsLabel: "Open Windows Security",
+            message:
+                "Firewall is off. Turn it on in Windows Security > Firewall & network protection."
+        },
+        {
+            id: "osVersion",
+            label: "Windows version",
+            unknown: false,
+            settingsLabel: "Open Windows Update",
+            message:
+                "Windows 10.0.26100 or later is required. This device has Windows 11 (10.0.22631). Update your operating system."
+        },
+        {
+            id: "diskEncrypted",
+            label: "Disk encryption",
+            unknown: true,
+            settingsLabel: "Open Settings",
+            message:
+                "Disk encryption couldn't be checked. Turn on BitLocker or device encryption in Windows Settings."
+        },
+        {
+            id: "tpmAvailable",
+            label: "TPM",
+            unknown: false,
+            settingsLabel: "",
+            message:
+                "No TPM was found. Check that it is enabled in the device's firmware settings."
+        }
+    ].slice(0, Number(params.get("posture") ?? 4))
+};
+export const PostureService = {
+    State: () => ok(posture),
+    Close: () => ok(log("close posture")),
+    OpenSettings: (id: string) => ok(log("open settings", id)),
+    Grow: (by: number) => ok(log("grow", by)),
+    Retry: () => {
+        Events.Emit("posture:state", { ...posture, busy: true });
+        setTimeout(() => Events.Emit("posture:state", posture), 1500);
+        return ok(log("retry"));
     }
 };

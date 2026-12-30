@@ -8,6 +8,7 @@ import * as LoginService from "./loginservice.js";
 import * as LogsService from "./logsservice.js";
 import * as MenuService from "./menuservice.js";
 import * as OnboardingService from "./onboardingservice.js";
+import * as PostureService from "./postureservice.js";
 import * as ResourcesService from "./resourcesservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as StatusService from "./statusservice.js";
@@ -20,6 +21,7 @@ export {
     LogsService,
     MenuService,
     OnboardingService,
+    PostureService,
     ResourcesService,
     SettingsService,
     StatusService,
@@ -40,6 +42,8 @@ export type {
     MenuResources,
     MenuState,
     OnboardingState,
+    PostureCheckRow,
+    PostureInfo,
     ResourceRow,
     ResourceSite,
     ResourcesPage,

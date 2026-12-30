@@ -6,6 +6,7 @@ import { SettingsWindow } from "./settings/SettingsWindow";
 import { OnboardingWindow } from "./onboarding/OnboardingWindow";
 import { UpdateWindow } from "./update/UpdateWindow";
 import { CLIWindow } from "./cli/CLIWindow";
+import { PostureWindow } from "./posture/PostureWindow";
 import { AppService } from "@bindings";
 import { report } from "./lib";
 
@@ -22,6 +23,8 @@ function App() {
             return <OnboardingWindow />;
         case "cli":
             return <CLIWindow />;
+        case "posture":
+            return <PostureWindow />;
         case "update":
             return <UpdateWindow />;
         default:

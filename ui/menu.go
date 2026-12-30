@@ -46,6 +46,7 @@ const (
 const (
 	menuIDUpdate         = "update"
 	menuIDReAuth         = "reauth"
+	menuIDPosture        = "posture"
 	menuIDConnect        = "connect"
 	menuIDLogin          = "login"
 	menuIDSettings       = "settings"
@@ -175,6 +176,9 @@ type menuInputs struct {
 	PendingTunnelOn *bool
 	// ConnectionError is the last connect failure, shown under the switch.
 	ConnectionError string
+	// PostureFailed is set when that failure was unmet device requirements,
+	// which have their own window.
+	PostureFailed bool
 
 	// Sites are the rows of the sites submenu. SitesLoaded is false until the
 	// first OLM status arrives.
@@ -388,6 +392,9 @@ func tunnelSection(in menuInputs) []MenuItem {
 			item(menuIDReAuth, "Log In…", !in.DeviceAuthInProgress))
 	} else if in.ConnectionError != "" {
 		items = append(items, label(in.ConnectionError, menuIconWarning))
+		if in.PostureFailed {
+			items = append(items, item(menuIDPosture, "View Requirements…", true))
+		}
 	}
 	return items
 }
