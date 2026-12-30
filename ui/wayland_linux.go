@@ -11,9 +11,10 @@ import (
 	"time"
 )
 
-// A minimal Wayland client that lists the compositor's outputs with their
-// logical geometry and scale. The UI itself runs under XWayland, where every
-// screen shares one scale, so per-screen scales are only visible here.
+// A minimal Wayland client that lists what the compositor offers, and its
+// outputs with their logical geometry and scale. It runs before GTK starts, to
+// choose between Wayland and XWayland, and under XWayland, where every screen
+// shares one scale, so per-screen scales are only visible here.
 
 // waylandOutput is one output in the compositor's logical coordinates.
 type waylandOutput struct {
@@ -165,57 +166,86 @@ func waylandSocketPath() string {
 	return filepath.Join(dir, name)
 }
 
-// waylandOutputs lists the outputs of the Wayland session this X session is
-// part of.
-func waylandOutputs() ([]waylandOutput, error) {
+// wlGlobal is one interface the compositor offers.
+type wlGlobal struct {
+	name    uint32
+	iface   string
+	version uint32
+}
+
+// waylandRegistry connects to the session's compositor and lists what it
+// offers. The caller closes the connection.
+func waylandRegistry() (w *wlConn, registry uint32, globals []wlGlobal, err error) {
 	path := waylandSocketPath()
 	if path == "" {
-		return nil, errors.New("wayland: no WAYLAND_DISPLAY")
+		return nil, 0, nil, errors.New("wayland: no WAYLAND_DISPLAY")
 	}
 	c, err := net.DialTimeout("unix", path, time.Second)
 	if err != nil {
-		return nil, err
+		return nil, 0, nil, err
 	}
-	defer c.Close()
 	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
-	w := &wlConn{c: c, nextID: 2}
+	w = &wlConn{c: c, nextID: 2}
 
-	registry := w.newID()
-	if err := w.send(wlDisplayID, wlDisplayGetRegistry, wlUint(registry)); err != nil {
+	registry = w.newID()
+	if err = w.send(wlDisplayID, wlDisplayGetRegistry, wlUint(registry)); err == nil {
+		err = w.roundtrip(func(obj uint32, op uint16, args []byte) {
+			if obj != registry || op != wlRegistryEventGlobal {
+				return
+			}
+			a := wlArgs{b: args}
+			g := wlGlobal{name: a.uint(), iface: a.string(), version: a.uint()}
+			if !a.bad {
+				globals = append(globals, g)
+			}
+		})
+	}
+	if err != nil {
+		c.Close()
+		return nil, 0, nil, err
+	}
+	return w, registry, globals, nil
+}
+
+// waylandSupports reports whether the session's compositor offers iface.
+func waylandSupports(iface string) bool {
+	w, _, globals, err := waylandRegistry()
+	if err != nil {
+		return false
+	}
+	w.c.Close()
+	for _, g := range globals {
+		if g.iface == iface {
+			return true
+		}
+	}
+	return false
+}
+
+// waylandOutputs lists the outputs of the Wayland session this X session is
+// part of.
+func waylandOutputs() ([]waylandOutput, error) {
+	w, registry, globals, err := waylandRegistry()
+	if err != nil {
 		return nil, err
 	}
-	type global struct {
-		name    uint32
-		version uint32
-	}
-	var outputGlobals []global
-	var xdgManager *global
-	err = w.roundtrip(func(obj uint32, op uint16, args []byte) {
-		if obj != registry || op != wlRegistryEventGlobal {
-			return
-		}
-		a := wlArgs{b: args}
-		g := global{name: a.uint()}
-		iface := a.string()
-		g.version = a.uint()
-		if a.bad {
-			return
-		}
-		switch iface {
+	defer w.c.Close()
+
+	var outputGlobals []wlGlobal
+	var xdgManager *wlGlobal
+	for _, g := range globals {
+		switch g.iface {
 		case "wl_output":
 			outputGlobals = append(outputGlobals, g)
 		case "zxdg_output_manager_v1":
 			xdgManager = &g
 		}
-	})
-	if err != nil {
-		return nil, err
 	}
 	if xdgManager == nil {
 		return nil, errors.New("wayland: no xdg-output support")
 	}
 
-	bind := func(g global, iface string, version uint32) (uint32, error) {
+	bind := func(g wlGlobal, iface string, version uint32) (uint32, error) {
 		id := w.newID()
 		args := append(wlUint(g.name), wlString(iface)...)
 		args = append(args, wlUint(min(g.version, version), id)...)

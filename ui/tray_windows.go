@@ -63,6 +63,8 @@ func trayWorkArea(cursor application.Point) (trayRect, float32) {
 	return work, scale
 }
 
+func moveTrayWindow(bounds application.Rect) { trayWindow.SetBounds(bounds) }
+
 // trayNativeBounds converts popup bounds to window bounds; Wails takes DIPs.
 func trayNativeBounds(r application.Rect) application.Rect { return r }
 

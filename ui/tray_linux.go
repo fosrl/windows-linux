@@ -3,6 +3,8 @@ package ui
 import (
 	"image"
 	"math"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -67,13 +69,22 @@ func startLinuxTray() {
 		Title: config.AppName,
 		Activate: func(x, y int) {
 			logger.Debug("Tray: activate at %d,%d", x, y)
-			// SNI hosts report X pixels, apart from Plasma with mixed
-			// screen scales.
-			if x != 0 || y != 0 {
-				x, y = sniClickToX(x, y)
+			known := x != 0 || y != 0
+			if trayOnLayerShell {
+				// Wayland has no screen coordinates to report. Trays send
+				// nothing, or a position on the screen, or one inside
+				// their own panel, and those can't be told apart, so the
+				// popup opens in a screen corner (trayFallbackCorner).
+				setTrayClick(0, 0, false)
+			} else {
+				// SNI hosts report X pixels, apart from Plasma with mixed
+				// screen scales.
+				if known {
+					x, y = sniClickToX(x, y)
+				}
+				s := gtkScale()
+				setTrayClick(x/s, y/s, known)
 			}
-			s := gtkScale()
-			setTrayClick(x/s, y/s, x != 0 || y != 0)
 			toggleTrayPopup()
 		},
 		// GNOME's AppIndicator extension shows this menu on a single left
@@ -190,7 +201,7 @@ func focusTrayWindow() {
 }
 
 // trayClickPoint returns the last tray click in CSS pixels. Without one it
-// falls back to the pointer, then to the bottom-right of the primary screen.
+// falls back to the pointer, then to a corner of the primary screen.
 func trayClickPoint() (application.Point, bool) {
 	zoom, scale := contentScale(uiScale())
 	trayGeomMu.Lock()
@@ -199,7 +210,8 @@ func trayClickPoint() (application.Point, bool) {
 	click, ok := trayClick, trayClickSet
 	trayGeomMu.Unlock()
 
-	if !ok {
+	// Wayland doesn't say where the pointer is on the screen.
+	if !ok && !trayOnLayerShell {
 		if x, y, pok := pointerPosition(); pok && (x != 0 || y != 0) {
 			s := gtkScale()
 			click, ok = application.Point{X: x / s, Y: y / s}, true
@@ -210,10 +222,25 @@ func trayClickPoint() (application.Point, bool) {
 		if len(mons) == 0 {
 			return application.Point{}, false
 		}
-		w := mons[0].WorkArea
-		click = application.Point{X: w.X + w.Width - 1, Y: w.Y + w.Height - 1}
+		click = trayFallbackCorner(mons[0].WorkArea)
 	}
 	return application.Point{X: toCSS(click.X, scale), Y: toCSS(click.Y, scale)}, true
+}
+
+// trayFallbackCorner is where the popup opens when nothing says where the
+// tray is: the bottom right of the work area, or the corner named by
+// PANGOLIN_TRAY_CORNER (top-left, top-right, bottom-left or bottom-right).
+// On Wayland this is always used, so a panel anywhere else needs it set.
+func trayFallbackCorner(work application.Rect) application.Point {
+	corner := os.Getenv("PANGOLIN_TRAY_CORNER")
+	p := application.Point{X: work.X + work.Width - 1, Y: work.Y + work.Height - 1}
+	if strings.Contains(corner, "left") {
+		p.X = work.X
+	}
+	if strings.Contains(corner, "top") {
+		p.Y = work.Y
+	}
+	return p
 }
 
 // trayWorkArea returns the work area, in CSS pixels, of the screen holding
@@ -243,6 +270,15 @@ func trayWorkArea(cursor application.Point) (trayRect, float32) {
 		Width:  toCSS(w.X+w.Width, scale) - x,
 		Height: toCSS(w.Y+w.Height, scale) - y,
 	}, 1
+}
+
+// moveTrayWindow moves and sizes the popup, in GTK units.
+func moveTrayWindow(bounds application.Rect) {
+	if trayOnLayerShell {
+		placeTrayLayer(bounds)
+	} else {
+		trayWindow.SetBounds(bounds)
+	}
 }
 
 // trayNativeBounds converts popup bounds in CSS pixels to GTK units.

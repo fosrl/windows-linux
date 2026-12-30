@@ -41,8 +41,8 @@ const defaultLayout: TrayLayout = {
     padding: 8
 };
 const submenuHoverDelay = 120;
-// Passing over other rows on the way into a submenu leaves it open this long,
-// so it can be reached diagonally.
+// Passing over other rows, or off the menu, on the way into a submenu leaves
+// it open this long, so it can be reached diagonally.
 const submenuCloseDelay = 300;
 const submenuMinWidth = 180;
 // The loading spinner stays up at least this long so it doesn't flash.
@@ -314,6 +314,12 @@ export function TrayMenu() {
             onMouseDown={(e) => {
                 if (e.target === e.currentTarget) report(MenuService.Hide());
             }}
+            // Off the menus, over the transparent part of the window or out of
+            // the window: nothing is hovered any more, so the submenus close.
+            onMouseOver={(e) => {
+                if (e.target === e.currentTarget) closeSubmenus(0, false);
+            }}
+            onMouseLeave={() => closeSubmenus(0, false)}
             onContextMenu={(e) => e.preventDefault()}
         >
             <div
@@ -328,6 +334,7 @@ export function TrayMenu() {
             >
                 <Panel
                     boxRef={boxRef}
+                    onHoverGap={() => closeSubmenus(0, false)}
                     style={{
                         height,
                         overflow: "hidden",
@@ -336,11 +343,12 @@ export function TrayMenu() {
                             : undefined
                     }}
                 >
-                    <div ref={contentRef}>
+                    <div ref={contentRef} data-menu-gap>
                         {/* Keyed so the spinner and the menu cross-fade. */}
                         <div
                             key={loading ? "loading" : "menu"}
                             className="tray-fade-in"
+                            data-menu-gap
                         >
                             {loading ? (
                                 <div
@@ -595,6 +603,7 @@ function Submenu({
         >
             <Panel
                 boxRef={panelBoxRef}
+                onHoverGap={onHoverRow}
                 maxHeight={`calc(100vh - ${2 * layout.padding}px)`}
             >
                 <MenuRows
@@ -613,17 +622,29 @@ function Panel({
     children,
     maxHeight,
     style,
-    boxRef
+    boxRef,
+    onHoverGap
 }: {
     children: ReactNode;
     maxHeight?: string;
     style?: CSSProperties;
     boxRef?: Ref<HTMLDivElement>;
+    // The pointer is on the panel but on no row: its padding, or the space
+    // around a separator. It counts as hovering another row.
+    onHoverGap?: () => void;
 }) {
     return (
         <div
             ref={boxRef}
             role="menu"
+            onMouseOver={(e) => {
+                const target = e.target as HTMLElement;
+                if (
+                    target === e.currentTarget ||
+                    target.dataset.menuGap !== undefined
+                )
+                    onHoverGap?.();
+            }}
             className="overflow-y-auto rounded-[10px] border border-mac-menu-border bg-mac-menu p-[6px] shadow-[0_2px_8px_rgba(0,0,0,0.2)]"
             style={{ maxHeight, ...style }}
         >
@@ -698,6 +719,7 @@ function Row({
             return (
                 <div
                     role="separator"
+                    onMouseEnter={onHoverRow}
                     className="mx-[10px] my-[6px] h-px bg-mac-separator"
                 />
             );
